@@ -163,6 +163,9 @@ func (r *runner) checkSoftware(res *result) {
 		Next: func(hdtracebench.Scene) bool { r.beat(); return r.ctx.Err() == nil },
 	}
 	r.regs.do(tracesID+": plane hidden, the processor draws", writeBlank)
+	if r.step != nil {
+		r.step(tracesID + ", plane hidden")
+	}
 	if err := r.b.Stop(); err != nil {
 		res.note("stopping the acquisition: %v", err)
 	}

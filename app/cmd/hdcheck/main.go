@@ -175,7 +175,7 @@ func work(o options, only map[string]bool) int {
 	}
 	if o.quick {
 		p.touch, p.rest, p.answer = time.Second, 2*time.Second, 5*time.Second
-		p.scene, p.least, p.scenes = 2*time.Second, 1, 1
+		p.scene, p.least, p.scenes = 10*time.Second, 1, 1 // long enough for a record in the simulator
 		mode += ", quick"
 	}
 	rep := newReport(mode)

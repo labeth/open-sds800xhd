@@ -140,7 +140,13 @@ func hdcheckReport(r *harness.Run) []harness.Result {
 	var rep struct {
 		End      string `json:"end"`
 		Restored bool   `json:"registers_restored"`
-		Results  []struct{ ID, Verdict, Finding string }
+		Results  []struct {
+			ID, Verdict, Finding string
+			Numbers              []struct {
+				Name  string
+				Value float64
+			}
+		}
 	}
 	if err := json.NewDecoder(f).Decode(&rep); err != nil {
 		return []harness.Result{harness.Fail(name, c, "%v", err)}
@@ -149,8 +155,18 @@ func hdcheckReport(r *harness.Run) []harness.Result {
 		return []harness.Result{harness.Fail(name, c, "end %q, restored %v, %d results", rep.End, rep.Restored, len(rep.Results))}
 	}
 	var line []string
+	var records float64 // a second, read while U6 drew
 	for _, x := range rep.Results {
 		line = append(line, x.ID+" "+x.Verdict)
+		for _, n := range x.Numbers {
+			if n.Name == "records read a second while drawing" {
+				records = n.Value
+			}
+		}
 	}
-	return []harness.Result{harness.Pass(name, c, strings.Join(line, "; "))}
+	res := []harness.Result{harness.Pass(name, c, strings.Join(line, "; "))}
+	if records <= 0 {
+		return append(res, harness.Fail(name, "records beside the software traces", "none"))
+	}
+	return append(res, harness.Pass(name, "records beside the software traces", fmt.Sprintf("%.2f a second", records)))
 }

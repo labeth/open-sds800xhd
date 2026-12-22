@@ -10,7 +10,7 @@ echo "hdcheck kill start" > /dev/simd_mark
 /sim/fw/hdcheck -auto -quick -only U6 2> /tmp/hdcheck.err &
 g=$!
 n=0
-while [ $n -lt 90 ] && ! grep -q 'check U6' /tmp/hdcheck.err; do
+while [ $n -lt 90 ] && ! grep -q 'check U6, plane hidden' /tmp/hdcheck.err; do
 	sleep 1
 	n=$((n + 1))
 done
