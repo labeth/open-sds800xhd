@@ -22,6 +22,16 @@ assurance:
     relatedControls: []
     rationale: Tag each function with the requirements it serves, package by package, as the SDS1000CML+ does.
     response: mitigate
+  - id: RISK-HD-TOUCH-SLICES
+    title: Requirements of the touch layout wait for their code
+    statement: The requirements of the touch layout were written before its code, so that the model files have one
+      author while the slices are built side by side. Until a slice lands, its requirements name no code.
+    status: open
+    appliesTo:
+    - FU-HD-SCOPEBOARD
+    relatedControls: []
+    rationale: Slice 11 of the touch design's build plan brings the board's part.
+    response: mitigate
   poamItems:
   - id: POAM-HD-CORE-LINKS
     riskRef: RISK-HD-CORE-LINKS
@@ -57,3 +67,25 @@ assurance:
         package by package; then remove this item so a missing tag fails the check.'
     defers:
     - code: code.missing_trlc_link
+  - id: POAM-HD-TOUCH-SLICES
+    riskRef: RISK-HD-TOUCH-SLICES
+    milestone: tier:product
+    status: planned
+    responsibleRole: ACT-MAINTAINER
+    artifacts:
+    - path: app/internal/
+      description: Slice 11 (board) links REQ-HD-017, REQ-HD-018 and REQ-HD-019 in the map engine, the
+        display and the panel and removes the lines below, two for each.
+    defers:
+    - code: requirement.unsatisfied
+      path: requirements[16]
+    - code: requirement.orphan
+      path: requirements[REQ-HD-017]
+    - code: requirement.unsatisfied
+      path: requirements[17]
+    - code: requirement.orphan
+      path: requirements[REQ-HD-018]
+    - code: requirement.unsatisfied
+      path: requirements[18]
+    - code: requirement.orphan
+      path: requirements[REQ-HD-019]

@@ -104,7 +104,7 @@ requirements:
 - id: REQ-HD-007
   title: Waveform layer
   text: The instrument shall configure the map engine to draw the waveforms and draw only the user interface into
-    the framebuffer.
+    the framebuffer, except in the views whose traces the layout gives to software.
   status: implemented
   realizes:
   - CAP-HD-DISPLAY-PANEL
@@ -112,7 +112,9 @@ requirements:
   appliesTo:
   - FU-HD-MAPENGINE
   - FU-HD-DISPLAY
-  notes: Coarse requirement from spec 07; nothing has run on a unit yet.
+  notes: Coarse requirement from spec 07; nothing has run on a unit yet. The exception was added for the touch
+    design (the core's ADR-TOUCH-NATIVE-LAYOUT), where software draws the traces beside lists and spectra and in
+    light skins.
   verificationMethods:
   - test
   verificationCriteria: Run the board tests and the tier-1 simulator parity harness for the area; hardware claims
@@ -271,3 +273,56 @@ requirements:
   verificationCriteria: Run the write guard's tests (inside and outside the root, ../ escapes, symlinks, raw eMMC,
     uboot.env, eFuse and nvmem paths), the install, slot and board tests through the guard and the PL image gate's
     tests; hardware claims need a unit.
+- id: REQ-HD-017
+  title: Ten divisions in 804 columns
+  text: The instrument shall be able to draw its ten time divisions in 804 columns of the waveform plane and return
+    to 1000.
+  status: approved
+  realizes:
+  - CAP-HD-DISPLAY-PANEL
+  category: functional
+  appliesTo:
+  - FU-HD-MAPENGINE
+  - FU-HD-SCOPEBOARD
+  verificationMethods:
+  - test
+  verificationCriteria: The register trace in the tier-1 simulator for opening and closing a drawer; ten correct
+    divisions are to be seen on a unit.
+  notes: From the touch design (the core's ADR-TOUCH-NATIVE-LAYOUT, 2026-12-22). The register notes (spec 07 3.1)
+    say that index 0x0C4 takes 804 while a side menu is open; that is not proven on a unit, and the board reports
+    it to the core only once it is.
+- id: REQ-HD-018
+  title: Plane and picture change together
+  text: The instrument shall change the layout of the waveform plane and of its own picture in the same displayed
+    frame, or blank the plane until they agree.
+  status: approved
+  realizes:
+  - CAP-HD-DISPLAY-PANEL
+  category: functional
+  appliesTo:
+  - FU-HD-MAPENGINE
+  - FU-HD-DISPLAY
+  - FU-HD-SCOPEBOARD
+  verificationMethods:
+  - test
+  verificationCriteria: The order of the register writes and of the picture in the simulator; flicker is to be
+    judged on a unit.
+  notes: From the touch design (the core's ADR-TOUCH-NATIVE-LAYOUT, 2026-12-22). The plane is blanked as well where
+    software draws the traces.
+- id: REQ-HD-019
+  title: Touch contacts are complete
+  text: The instrument shall pass every touch contact to the core with its number, place and time, and pass on the
+    end of each contact even after a lost report.
+  status: approved
+  realizes:
+  - CAP-HD-DISPLAY-PANEL
+  category: functional
+  appliesTo:
+  - FU-HD-PANEL
+  - FU-HD-SCOPEBOARD
+  verificationMethods:
+  - test
+  verificationCriteria: Recorded and generated reports, with reports left out, end every contact that began; the
+    number of contacts and the report rate are to be measured on a unit.
+  notes: From the touch design (the core's ADR-TOUCH-NATIVE-LAYOUT, 2026-12-22). A contact whose end is lost would
+    hold a gesture for ever.
