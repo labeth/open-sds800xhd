@@ -45,7 +45,7 @@ func main() {
 	var o options
 	flag.BoolVar(&o.auto, "auto", false, "run only the checks that need nobody at the scope, and ask nothing")
 	flag.BoolVar(&o.quick, "quick", false, "short exercises and waits, for the simulator")
-	flag.StringVar(&o.only, "only", "", "comma-separated `checks` to run (U1…U9, Z); empty: all")
+	flag.StringVar(&o.only, "only", "", "comma-separated `checks` to run (U1…U10, Z); empty: all")
 	flag.BoolVar(&o.worker, "worker", false, "internal: the checking process, started by the guarding one")
 	flag.Parse()
 	os.Exit(run(o))

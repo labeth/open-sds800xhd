@@ -8,6 +8,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -26,6 +27,15 @@ const (
 	doesSqueeze = iota
 	doesCut
 	doesNothing
+)
+
+// How the simulated PL compresses a long record.
+const (
+	picks = iota
+	keepsExtremes
+	filters
+	silent // it picks, from a record without noise
+	off
 )
 
 // fakeScope is a scope without hardware: a square wave on channel 1, a
@@ -47,6 +57,8 @@ type fakeScope struct {
 	blind     bool // the capture has no plane in it
 	dead      bool // no signal
 	badSplit  bool
+	readout   int  // what the PL's compressor does: one of the below
+	noRead    bool // the long record cannot be read
 
 	mu    sync.Mutex
 	set   setup
@@ -348,4 +360,58 @@ func checkWrites(t *testing.T, f *fakeScope) {
 // key is the front panel key that answers with option i.
 func key(i int) hal.InputEvent {
 	return hal.InputEvent{Kind: hal.KeyEvent, Key: []string{coreui.KeyRunStop, coreui.KeySingle, coreui.KeyMenu}[i], Down: true}
+}
+
+// fakeSamples is the long record: noise of some codes, one sample in 97
+// standing out alone.
+func (f *fakeScope) fakeSamples() []uint16 {
+	x := make([]uint16, 40_000)
+	v := uint32(7)
+	for i := range x {
+		v = v*1664525 + 1013904223
+		x[i] = 0x8000 + uint16(v>>27)<<4
+		if i%97 == 0 {
+			x[i] = 0xC000
+		}
+		if f.readout == silent {
+			x[i] = 0x8000
+		}
+	}
+	return x
+}
+
+func (f *fakeScope) Window(q hal.ScreenRequest) (hal.Window, error) {
+	w := hal.Window{StartSample: -20_000, Span: 40_000}
+	if q.Envelope {
+		w.Points, w.Want = 400, sample.PeakPairs
+	}
+	return w, nil
+}
+
+// Read delivers the long record, full rate, reduced, or as the PL's
+// compressor does it, whose first value is the record's third sample.
+func (f *fakeScope) Read(_ context.Context, w hal.Window, dst *sample.Frame, yield func()) error {
+	if f.noRead {
+		return errors.New("timed out")
+	}
+	yield()
+	x := f.fakeSamples()[w.StartSample+20_000:][:w.Span]
+	*dst = sample.Frame{Content: sample.RawFullRate, SampleS: 1e-9, CaptureS: 1e-9}
+	if w.Want == 0 && f.readout != off {
+		dst.SampleS, dst.Content = 2e-9, sample.RawDecimated
+		var c []uint16
+		for i := 2; i+4 <= len(x); i += 4 {
+			switch f.readout {
+			case picks, silent:
+				c = append(c, x[i], x[i+2])
+			case keepsExtremes:
+				c = append(c, slices.Max(x[i:i+4]), slices.Min(x[i:i+4]))
+			case filters:
+				c = append(c, x[i]/2+x[i+1]/2, x[i+2]/2+x[i+3]/2)
+			}
+		}
+		x = c
+	}
+	dst.Traces = []sample.Trace{{Codes16: x, Valid: len(x)}}
+	return nil
 }

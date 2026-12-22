@@ -23,6 +23,7 @@ type setup struct {
 	VoltsDiv        float64
 	OffsetV, LevelV float64 // of the first channel; the trigger's level
 	TdivS           float64
+	Depth           int     // the record's samples; 0: the app's choice
 	ZoomS           float64 // the zoom window's span about the centre; 0: none
 }
 
@@ -40,6 +41,11 @@ type bench interface {
 	Configure(s setup) error
 	// Acquire takes one record of every channel; the plane draws it.
 	Acquire(ctx context.Context) (*sample.Frame, error)
+	// Window is the window of the stored record that r asks for.
+	Window(r hal.ScreenRequest) (hal.Window, error)
+	// Read reads window w of the stored record into f; yield is called
+	// between its blocks.
+	Read(ctx context.Context, w hal.Window, f *sample.Frame, yield func()) error
 	// Stop ends the acquisition.
 	Stop() error
 	// Events are the keys and touches as the app gets them.
@@ -159,7 +165,7 @@ func (s *scopeBench) Configure(q setup) error {
 			return fmt.Errorf("channel %d: %w", c+1, err)
 		}
 	}
-	p, err := s.b.Planner().Plan(hal.Request{Channels: q.Channels, TimePerDivS: q.TdivS})
+	p, err := s.b.Planner().Plan(hal.Request{Channels: q.Channels, TimePerDivS: q.TdivS, Depth: q.Depth})
 	if err != nil {
 		return fmt.Errorf("plan: %w", err)
 	}
@@ -223,4 +229,20 @@ func (s *scopeBench) Acquire(ctx context.Context) (*sample.Frame, error) {
 		return f, nil
 	}
 	return nil, last
+}
+
+// Window implements bench.
+// TRLC-LINKS: REQ-HD-020
+func (s *scopeBench) Window(q hal.ScreenRequest) (hal.Window, error) {
+	sr, ok := s.b.Readout().(hal.ScreenReader)
+	if !ok {
+		return hal.Window{}, errors.New("the readout places no screen window")
+	}
+	return sr.ScreenWindow(q)
+}
+
+// Read implements bench.
+// TRLC-LINKS: REQ-HD-020
+func (s *scopeBench) Read(ctx context.Context, w hal.Window, f *sample.Frame, yield func()) error {
+	return s.b.Readout().Read(ctx, hal.ReadRequest{Windows: []hal.Window{w}}, []*sample.Frame{f}, yield)
 }

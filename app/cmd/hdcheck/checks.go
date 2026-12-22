@@ -58,13 +58,15 @@ type check struct {
 
 // checks is the program, in order. The numbers are those of the design
 // (handover/hd/DESIGN.md, section 13); Z is the zoom split. U6 comes before
-// the touch checks, so all that needs no hand runs first.
+// the touch checks, and U10, so all that
+// needs no hand runs first.
 var checks = []check{
 	{"U1", "Place of the waveform plane", true, (*runner).checkPlace},
 	{"U2", "Ten divisions in 804 columns", true, (*runner).checkNarrow},
 	{"U3", "Our picture covers the plane", true, (*runner).checkCover},
 	{"Z", "Zoom split of the plane", true, (*runner).checkZoom},
 	{tracesID, "Four software traces", true, (*runner).checkSoftware},
+	{readoutID, "Reading long records", true, (*runner).checkReadout},
 	{"U4", "Touch panel: contacts, rate, jitter", false, (*runner).checkTouch},
 	{"U7", "From finger to picture", false, (*runner).checkDrag},
 	{"U5", "Text sizes and the size of a pixel", false, (*runner).checkText},
