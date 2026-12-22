@@ -5,6 +5,8 @@
 #   make boardtest - the in-guest board tests, build/boardtest (simulator only)
 #   make ota    - the static arm64 ota binaries: build/otactl, build/census,
 #                 build/oinit (the install stick's /init)
+#   make hdcheck  - the owner's check program for the touch interface, static
+#                    arm64, build/hdcheck (app/cmd/hdcheck; not installed)
 #   make sim-test  - the simulator parity harness: every HAL area in the
 #                    tier-1 simulator, pass/fail per area (build/sim-test.txt)
 #   make cosim-test - the open-PL co-simulation lane: the open PL's RTL,
@@ -57,7 +59,7 @@ SCOPE ?= http://127.0.0.1:8080
 BENCH ?= http://127.0.0.1:8090
 DEMO_FILES = -profile $(abspath demo/profile.yaml) -demo $(abspath demo/demo.json)
 
-.PHONY: test app vet boardtest ota sim-test l4-test simlab simlab-e2e cosim-test cosim-smoke cosim-build fpga-sim fpga-lint fpga-neutral fpga-synth demo demo-native sessions
+.PHONY: test app vet hdcheck boardtest ota sim-test l4-test simlab simlab-e2e cosim-test cosim-smoke cosim-build fpga-sim fpga-lint fpga-neutral fpga-synth demo demo-native sessions
 
 demo:
 	rm -rf $(DEMO_OUT)
@@ -101,9 +103,13 @@ boardtest:
 	mkdir -p build
 	cd app && CGO_ENABLED=0 GOOS=linux GOARCH=arm64 $(GO) test -c -tags simboard -trimpath -o ../build/boardtest ./internal/boardtest
 
+hdcheck:
+	mkdir -p build
+	cd app && CGO_ENABLED=0 GOOS=linux GOARCH=arm64 $(GO) build -trimpath -o ../build/hdcheck ./cmd/hdcheck
+
 # AREA=trigger,readout limits the run; CASES=uart,i2c the cases of the decode
 # areas; REUSE=1 re-checks the last runs.
-sim-test: app boardtest ota
+sim-test: app boardtest ota hdcheck
 	cd sim && $(GO) build -o ../build/simtest ./cmd/simtest
 	./build/simtest $(if $(AREA),-area $(AREA)) $(if $(CASES),-cases $(CASES)) $(if $(REUSE),-reuse)
 

@@ -184,6 +184,13 @@ architecture:
     prose: Runs the app in the tier-1 simulator and the parity harness over every HAL area. (sim)
     tags:
     - package:sim
+  - id: FU-HD-HDCHECK
+    name: Unit check program
+    group: FG-HD-VERIFICATION
+    prose: 'The program an owner runs by hand on a unit to check what the touch interface needs from it: the waveform
+      plane''s place and narrow mode, the touch panel and the drawing speed. Not installed. (app/cmd/hdcheck)'
+    tags:
+    - package:app/cmd/hdcheck
   - id: FU-HD-PL
     name: Open PL RTL
     group: FG-HD-PL

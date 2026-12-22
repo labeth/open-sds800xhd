@@ -85,3 +85,6 @@ behavior:
   - type: contains
     from: FG-HD-VERIFICATION
     to: FU-HD-SIM
+  - type: contains
+    from: FG-HD-VERIFICATION
+    to: FU-HD-HDCHECK

@@ -326,3 +326,20 @@ requirements:
     number of contacts and the report rate are to be measured on a unit.
   notes: From the touch design (the core's ADR-TOUCH-NATIVE-LAYOUT, 2026-12-22). A contact whose end is lost would
     hold a gesture for ever.
+- id: REQ-HD-020
+  title: Unit check program
+  text: The instrument shall offer a check program, started by hand and not installed, that measures or asks its owner
+    what the touch interface needs from the unit, writes one result file, makes no register write of its own but the
+    documented ones of its table, and puts those registers back when it ends, dies or hangs.
+  status: implemented
+  realizes:
+  - CAP-HD-DISPLAY-PANEL
+  category: functional
+  appliesTo:
+  - FU-HD-HDCHECK
+  - FU-HD-SIM
+  notes: The checks of the touch design's section 13 and the zoom split; nothing has run on a unit yet.
+  verificationMethods:
+  - test
+  verificationCriteria: Run the tests of app/cmd/hdcheck against its simulated scope and the hdcheck area of the simulator
+    parity harness; what a unit does is the owner's result file.
