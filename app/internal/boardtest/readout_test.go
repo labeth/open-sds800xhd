@@ -191,6 +191,57 @@ func TestReadout(t *testing.T) {
 		c.check(near(lo, -1, 0.05) && near(hi, 1, 0.05), "reads %.3f … %.3f V", lo, hi)
 	}
 	// O for STARt 6e6 is 0x1_2768, L that of the whole record (spec 03 §4.3).
-	c.expect(map[string]uint16{"acq:0x0c3": 0x2768, "acq:0x0c4": 1, "acq:0x0c5": 0x2670, "acq:0x0c6": 0x26})
+	c.expect(map[string]uint16{"acq:0x0c3": 0x2768, "acq:0x0c4": 1, "acq:0x0c5": 0x2670, "acq:0x0c6": 0x26, "acq:0x0d5": 0})
+	reducedReads(t)
 	_ = board.Acquirer().Stop()
+}
+
+// reducedReads reads the picture of the stored 10 M record: every sample
+// counts, so it is neither compressed nor picked, and it stands where the
+// samples stand.
+func reducedReads(t *testing.T) {
+	t.Helper()
+	r := board.Readout()
+	c := begin(t, "readout/reduced")
+	sr, ok := r.(hal.ScreenReader)
+	if !ok {
+		t.Fatal("the readout places no screen window")
+	}
+	w, err := sr.ScreenWindow(hal.ScreenRequest{PosFrac: .5, Envelope: true})
+	if !c.noErr(err, "the live window") {
+		return
+	}
+	c.check(w.Span == 10_000_000 && w.Points == 4000 && w.Want == sample.PeakPairs, "10 M samples in %d buckets (%d samples, %v)", w.Points, w.Span, w.Want)
+	w.Channels = []int{0}
+	fs := frames(1)
+	if !c.noErr(r.Read(context.Background(), hal.ReadRequest{Windows: []hal.Window{w}}, fs, nil), "read it") {
+		return
+	}
+	f := fs[0]
+	lo, hi := volts(&f.Traces[0])
+	c.check(f.Content == sample.PeakPairs && f.Flags.Has(sample.Ordered) && f.Len() == 8000 && near(f.SampleS, 1.25e-6, 1e-12),
+		"%v, %d values %.4g s apart", f.Content, f.Len(), f.SampleS)
+	c.check(near(lo, -1, 0.05) && near(hi, 1, 0.05), "reads %.3f … %.3f V", lo, hi)
+	c.check(near(f.TriggerAt*f.SampleS, 4_999_998e-9, 1e-6), "the trigger %.6g s into the screen", f.TriggerAt*f.SampleS)
+
+	// a stretch reduced and the same stretch word for word
+	c = begin(t, "readout/reduced-stretch")
+	z := hal.Window{Channels: []int{0}, StartSample: -30_001, Span: 60_007, Points: 500, Want: sample.PeakPairs}
+	raw := z
+	raw.Points, raw.Want = 0, sample.RawFullRate
+	fs = frames(2)
+	if !c.noErr(r.Read(context.Background(), hal.ReadRequest{Windows: []hal.Window{z, raw}}, fs, nil), "read a stretch both ways") {
+		return
+	}
+	x, y := fs[0].Traces[0].Codes16, fs[1].Traces[0].Codes16
+	n, bad := int(math.Round(2*fs[0].SampleS/fs[1].SampleS)), 0
+	for b := range len(x) / 2 {
+		in := y[b*n : min(len(y), (b+1)*n)]
+		if min(x[2*b], x[2*b+1]) != slices.Min(in) || max(x[2*b], x[2*b+1]) != slices.Max(in) {
+			bad++
+		}
+	}
+	c.check(len(x) == 2*((len(y)+n-1)/n) && bad == 0, "%d buckets of %d samples, %d not their samples' extremes", len(x)/2, n, bad)
+	c.check(near(fs[0].TriggerAt*fs[0].SampleS, fs[1].TriggerAt*fs[1].SampleS, 1e-12), "the trigger at %.6g s and %.6g s",
+		fs[0].TriggerAt*fs[0].SampleS, fs[1].TriggerAt*fs[1].SampleS)
 }

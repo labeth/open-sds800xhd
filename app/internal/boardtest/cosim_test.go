@@ -496,11 +496,11 @@ func TestCosimReadout(t *testing.T) {
 			for _, v := range raw.x[b*k : min(n, (b+1)*k)] {
 				mx, mn = max(mx, v), min(mn, v)
 			}
-			if x[2*b] != mx || x[2*b+1] != mn {
+			if max(x[2*b], x[2*b+1]) != mx || min(x[2*b], x[2*b+1]) != mn {
 				bad++
 			}
 		}
-		c.row(bad == 0 && len(x) == 2*((n+k-1)/k), "engine minmax = software (max, min) per bucket, mismatches", 0, fmt.Sprintf("%d of %d buckets", bad, len(x)/2))
+		c.row(bad == 0 && len(x) == 2*((n+k-1)/k), "engine minmax = software extremes per bucket, mismatches", 0, fmt.Sprintf("%d of %d buckets", bad, len(x)/2))
 	}
 	c.row(st.Lost == 0, "REC_LOST (groups)", 0, st.Lost)
 	// a deep record at the full rate: 400 000 words at 2 GSa/s, every group written

@@ -78,6 +78,12 @@ type PL struct {
 	r, bins mmio.Bus
 	win     []*mmio.Window
 	ID      Identity
+
+	// the readout block under way (Read): what it asks for, its start and
+	// its bytes, kept from read to read
+	part  ReadSpec
+	start func()
+	buf   []byte
 }
 
 // Open maps the open plane and the bin window and checks the identity

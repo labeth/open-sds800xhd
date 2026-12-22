@@ -48,6 +48,7 @@ type Board struct {
 	scope   uint64 // PL device DNA
 	ui      ui     // UI layer, capture, front panel (display.go, input.go)
 	ctr     *counter.Counter
+	plans   []windowPlan // the read under way (readout.go)
 	open    *openBackend // stage 2: the open PL (openpl.go); nil on the vendor image
 
 	ctrSource int
@@ -86,7 +87,7 @@ func (b *Board) profile1() hal.Profile {
 		MaxDepth:  100_000_000,
 		Bandwidth: float64(b.id.BandwidthMHz) * 1e6,
 		Content:   sample.ContentSetOf(sample.RawFullRate, sample.RawDecimated, sample.PeakPairs),
-		RawAccess: hal.RawAccess{MaxDepth: 2 * timebase.PieceSize, PerWindow: true},
+		RawAccess: hal.RawAccess{MaxDepth: 2 * timebase.PieceSize, PerWindow: true, WholeMost: wholeMost},
 		Triggers:  trigCaps,
 		Display: hal.DisplaySpec{
 			W: 1024, H: 600, Format: hal.ARGB8888, Touch: true, HWRenderer: true,
