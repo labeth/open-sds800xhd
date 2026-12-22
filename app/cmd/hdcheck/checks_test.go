@@ -157,6 +157,52 @@ func TestNoSignal(t *testing.T) {
 	want(t, rep, "U2", open)
 }
 
+// U10 gives the readout's times and says what the PL's compressor does to
+// a pulse one sample wide, or that the record does not tell.
+// TRLC-LINKS: REQ-HD-020
+func TestReadoutCheck(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		readout int
+		noRead  bool
+		verdict string
+		finding string
+		kept    float64 // % of the lone samples, about; -1: not stated
+	}{
+		{"picks", picks, false, measured, compressorPicks, 50},
+		{"extremes", keepsExtremes, false, measured, compressorExtremes, 100},
+		{"filters", filters, false, open, compressorUnknown, 0},
+		{"no noise", silent, false, open, compressorUnknown, -1},
+		{"compressor off", off, false, open, compressorUnknown, -1},
+		{"no read", picks, true, open, "not known", -1},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFake()
+			f.readout, f.noRead = c.readout, c.noRead
+			r := want(t, runChecks(t, f, true, readoutID), readoutID, c.verdict)
+			if !strings.Contains(r.Finding, c.finding) {
+				t.Errorf("finding %q", r.Finding)
+			}
+			if c.noRead {
+				return
+			}
+			for _, n := range []string{"a MB of the record, raw", "a MB of the record, reduced", "a live picture"} {
+				if value(t, r, n) <= 0 {
+					t.Errorf("no figure for %q", n)
+				}
+			}
+			if c.kept >= 0 {
+				if v := value(t, r, "of them in the compressed"); !within(v, c.kept, 5) {
+					t.Errorf("%g %% of the lone samples kept, want about %g", v, c.kept)
+				}
+			}
+			if f.set.Depth != deepDepth || len(f.set.Channels) != 1 {
+				t.Errorf("the record asked for is %+v", f.set)
+			}
+		})
+	}
+}
+
 // U6 draws with the acquisition stopped and running, on the display's own
 // path; a short run gives figures and no verdict.
 // TRLC-LINKS: REQ-HD-020

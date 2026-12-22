@@ -31,7 +31,7 @@ type number struct {
 
 // result is what one check found.
 type result struct {
-	ID       string   `json:"id"` // the design's number: U1 … U9, Z
+	ID       string   `json:"id"` // the design's number: U1 … U10, Z
 	Title    string   `json:"title"`
 	Verdict  string   `json:"verdict"`
 	Finding  string   `json:"finding"` // in one sentence

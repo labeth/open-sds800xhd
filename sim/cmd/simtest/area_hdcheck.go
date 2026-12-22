@@ -151,7 +151,7 @@ func hdcheckReport(r *harness.Run) []harness.Result {
 	if err := json.NewDecoder(f).Decode(&rep); err != nil {
 		return []harness.Result{harness.Fail(name, c, "%v", err)}
 	}
-	if rep.End != "complete" || !rep.Restored || len(rep.Results) != 10 {
+	if rep.End != "complete" || !rep.Restored || len(rep.Results) != 11 {
 		return []harness.Result{harness.Fail(name, c, "end %q, restored %v, %d results", rep.End, rep.Restored, len(rep.Results))}
 	}
 	var line []string

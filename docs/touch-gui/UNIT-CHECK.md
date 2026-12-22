@@ -1,6 +1,6 @@
 # Unit check for the touch interface
 
-A small program, `hdcheck`, that you run once on your SDS800X HD. It answers the open questions of DESIGN.md section 13 (U1 to U9) and checks the zoom split. It has run only in the simulator, never on a scope.
+A small program, `hdcheck`, that you run once on your SDS800X HD. It answers the open questions of DESIGN.md section 13 (U1 to U10) and checks the zoom split. It has run only in the simulator, never on a scope.
 
 **Time:** about 30 minutes with you at the scope; ten of them are waiting (U8). `-auto` takes a few minutes and asks nothing, but skips the touch and text checks.
 
@@ -8,7 +8,7 @@ A small program, `hdcheck`, that you run once on your SDS800X HD. It answers the
 
 - It stops the vendor application and starts the hardware as our app does. The scope is not usable as a scope until you switch it off and on.
 - It stores no setting and installs nothing. It writes one result file, to a USB stick, or without one to `/usr/bin/siglent/usr/open/log/` on the scope.
-- Besides our app's own start-up it changes only documented display registers. The list, with sources, is in the result. It puts them back after each check and at the end. A second process does it if the program dies or hangs.
+- Besides our app's own start-up it changes only documented display registers. The list, with sources, is in the result. U10 only reads, with our app's own readout. It puts them back after each check and at the end. A second process does it if the program dies or hangs.
 
 ## Before you start
 
@@ -42,6 +42,7 @@ Only some checks: add for example `-only U1,U2,U3`. These three decide the layou
 | U3 cover | look for a trace through the blue field | pass or fail |
 | Z zoom split | look between the pink lines | pass or fail, rows |
 | U6 software traces | nothing; the screen is redrawn with made-up traces, first with the acquisition stopped, then with it running | share of one core at 25 pictures per second (50 % at most, proposed) and the slow pictures (under 40 ms); a four-channel scope is needed for a full yes |
+| U10 long records | nothing; it reads one 10 M record several times | milliseconds per MB, as it is and reduced; milliseconds for one picture; whether the scope's own compressor loses a pulse one sample wide |
 | U4 touch panel | ten fingers, circles, rest, two crossing | contacts, reports per second, jitter |
 | U7 drag | drag the bar | milliseconds from report to picture |
 | U5 text | read five lines at 60 cm; measure two bars | smallest size read, px per mm across and down (two figures are on record: 6.65 and 4.61 across) |
