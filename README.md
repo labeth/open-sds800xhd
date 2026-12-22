@@ -141,7 +141,8 @@ need a feature the HD's caps lack (mask, zones, the pulse trigger).
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE). The display fonts in the built app keep their own licences:
+[THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).
 
 ## Engineering model
 
