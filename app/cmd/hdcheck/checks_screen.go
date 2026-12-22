@@ -3,12 +3,16 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"image"
+	"io"
+	"slices"
+	"sync"
 	"time"
 
-	"github.com/labeth/open-dso-core/hal"
 	"github.com/labeth/open-dso-core/render"
+	"github.com/labeth/open-dso-core/render/hdtracebench"
 )
 
 // textSizes are the design's text sizes, by the height of a capital
@@ -129,11 +133,12 @@ func (r *runner) ruler(res *result, name string, bar image.Rectangle, guess floa
 // is stuck does not keep the page.
 const maxPresses = 100
 
-// needFPS is the design's proposal for software traces.
-const needFPS = 25
+// tracesID is the check of the software traces.
+const tracesID = "U6"
 
-// checkSoftware is U6: how many pictures a second with four traces drawn
-// by the processor?
+// checkSoftware is U6: is the touch layout's own trace drawer
+// (render.HDTracer) fast enough, with the acquisition stopped and with it
+// running?
 // TRLC-LINKS: REQ-HD-020
 func (r *runner) checkSoftware(res *result) {
 	n := min(4, r.rep.Unit.Channels)
@@ -141,81 +146,121 @@ func (r *runner) checkSoftware(res *result) {
 	for c := range n {
 		q.Channels = append(q.Channels, c)
 	}
-	if n < 4 {
-		res.note("This scope has %d channels: the number for four must come from a four-channel one.", n)
-	}
 	if !r.begin(res, q) {
 		return
 	}
-	hud := render.HUD{NumChans: r.rep.Unit.Channels, TdivS: q.TdivS, TrigPosFrac: 0.5, TrigRising: true, Running: true}
-	for c := range n {
-		hud.Ch[c] = render.Channel{VdivV: q.VoltsDiv, Probe: 1, Show: true}
-	}
-	hud.UI.Layout.Touch = true
-	// Today's renderer without a hardware plane under it draws the traces
-	// itself, in our picture.
-	sf := render.NewImage32(&render.Metrics1024x600, hal.ARGB8888)
-	var acquire, draw, present, drawOnly []float64
-	took := func(list *[]float64, t0 time.Time) time.Time {
-		now := time.Now()
-		*list = append(*list, now.Sub(t0).Seconds()*1000)
-		return now
-	}
-	r.regs.do("U6: plane hidden, the processor draws", writeBlank)
-	begin := time.Now()
-	for (time.Since(begin) < r.pace.draw || len(present) < 3) && r.ctx.Err() == nil {
-		r.beat()
-		t := time.Now()
-		f, err := r.b.Acquire(r.ctx)
-		if err != nil {
-			res.note("acquisition: %v", err)
-			break
-		}
-		t = took(&acquire, t)
-		// An open input is a flat line, which is drawn faster than a signal:
-		// every channel gets the known signal.
-		for i := 1; i < len(f.Traces); i++ {
-			t := f.Traces[0]
-			t.Ch = f.Traces[i].Ch
-			f.Traces[i] = t
-		}
-		hud.SampleS = f.SampleS
-		render.Render(sf, f, hud, true)
-		t1 := took(&draw, t)
-		if err := r.b.Show(sf); err != nil {
-			r.err = err
-			break
-		}
-		took(&present, t1)
-		drawOnly = append(drawOnly, time.Since(t).Seconds()*1000)
-	}
-	k, sec := len(present), time.Since(begin).Seconds()
-	r.restore("U6: plane shown again")
-	if k < 3 {
-		res.Finding = "Not measured: too few pictures."
+	back, present, err := r.b.Screen()
+	if err != nil {
+		res.Finding = "Not measured: " + err.Error() + "."
 		return
 	}
-	all := float64(k) / sec
-	can := 1000 / median(drawOnly)
-	res.num("traces", float64(n), "")
-	res.num("pictures per second, with new records", all, "/s")
-	res.num("pictures per second the processor could draw", can, "/s")
-	res.num("record: acquire and read, median", median(acquire), "ms")
-	res.num("draw a picture, median", median(draw), "ms")
-	res.num("draw a picture, 95 %", quantile(draw, 0.95), "ms")
-	res.num("put it on the screen, median", median(present), "ms")
-	res.note("Every trace is drawn from channel 1's record, so that no channel is an easy flat line.")
-	res.note("Measured with today's whole screen, drawn afresh each time. The new interface's own trace drawer (slice 1) is not in this program yet; measure again with it.")
-	switch {
-	case can >= needFPS && all < needFPS:
-		res.set(open, "The processor could draw %.0f pictures a second, but records came at only %.0f a second: not settled.", can, all)
-	case all >= needFPS && n == 4:
-		r.rep.Board.FastTraces = "yes"
-		res.set(passed, "%.0f pictures a second with %d software traces; %d are needed.", all, n, needFPS)
-	case all >= needFPS:
-		res.set(measured, "%.0f pictures a second, but with only %d traces.", all, n)
-	default:
-		r.rep.Board.FastTraces = "no"
-		res.set(failed, "%.0f pictures a second with %d software traces; %d are needed.", all, n, needFPS)
+	scenes := slices.DeleteFunc(hdtracebench.Scenes(), func(s hdtracebench.Scene) bool { return s.Stress })
+	if r.pace.scenes > 0 {
+		scenes = scenes[:min(r.pace.scenes, len(scenes))]
 	}
+	o := hdtracebench.Options{
+		Back: back, Present: present, Each: r.pace.scene, Least: r.pace.least, Scenes: scenes,
+		Next: func(hdtracebench.Scene) bool { r.beat(); return r.ctx.Err() == nil },
+	}
+	r.regs.do(tracesID+": plane hidden, the processor draws", writeBlank)
+	if err := r.b.Stop(); err != nil {
+		res.note("stopping the acquisition: %v", err)
+	}
+	still := hdtracebench.Run(io.Discard, o)
+	r.beat()
+	running, records, rate := r.whileAcquiring(res, func() []hdtracebench.Times { return hdtracebench.Run(io.Discard, o) })
+	r.restore(tracesID + ": plane shown again")
+	r.rep.Board.FastTraces = judgeTraces(res, traceRuns{
+		still: still, running: running, records: records, rate: rate,
+		channels: n, scenes: len(scenes), short: r.pace.scenes > 0 || r.ctx.Err() != nil,
+	})
 }
+
+// whileAcquiring runs draw while records are taken and read one after the
+// other, as the app does beside its display, and counts them.
+// TRLC-LINKS: REQ-HD-020
+func (r *runner) whileAcquiring(res *result, draw func() []hdtracebench.Times) (ts []hdtracebench.Times, records int, rate float64) {
+	ctx, stop := context.WithCancel(r.ctx)
+	defer stop()
+	var err error
+	var wg sync.WaitGroup
+	begin := time.Now()
+	wg.Go(func() {
+		// The board belongs to this goroutine until it ends: the drawing
+		// touches the framebuffer's memory alone.
+		for ctx.Err() == nil {
+			if _, e := r.b.Acquire(ctx); e != nil {
+				if ctx.Err() == nil {
+					err = e
+				}
+				return
+			}
+			records++
+		}
+	})
+	ts = draw()
+	rate = float64(records) / time.Since(begin).Seconds()
+	stop()
+	wg.Wait()
+	if err != nil {
+		res.note("the acquisition ended early: %v", err)
+		records = 0
+	}
+	return ts, records, rate
+}
+
+// traceRuns is what U6 measured.
+type traceRuns struct {
+	still, running []hdtracebench.Times // the acquisition stopped, running
+	records        int                  // read during running; 0: it did not run
+	rate           float64              // of them a second
+	channels       int
+	scenes         int  // in a complete run
+	short          bool // not all scenes: no verdict
+}
+
+// judgeTraces writes the figures into res and returns the fact
+// Board.FastTraces: the design's rule (section 13) must hold in both runs.
+// TRLC-LINKS: REQ-HD-020
+func judgeTraces(res *result, m traceRuns) string {
+	for _, run := range []struct {
+		name string
+		ts   []hdtracebench.Times
+	}{{"stopped", m.still}, {"acquiring", m.running}} {
+		for _, t := range run.ts {
+			name := run.name + ", " + t.Scene.Name + ": "
+			res.num(name+"pictures a second it could draw", t.Rate(), "/s")
+			res.num(name+"of one core at 25 a second", 100*t.Share(), "%")
+			res.num(name+"traces alone, median", ms(t.Traces), "ms")
+			res.num(name+"slow pictures", ms(t.Worst), "ms")
+		}
+	}
+	res.num("channels acquired", float64(m.channels), "")
+	res.num("records read a second while drawing", m.rate, "/s")
+	res.note("Measured with the touch layout's own trace drawer, always four traces of made-up signals, today's interface around them.")
+	res.note("Enough: every scene at %d pictures a second from at most %.0f %% of one core, its slowest one in twenty under %d ms.",
+		hdtracebench.WantRate, 100*hdtracebench.WantShare, 1000/hdtracebench.WantRate)
+	still, running := hdtracebench.Fast(m.still), hdtracebench.Fast(m.running)
+	switch {
+	case m.short || len(m.still) < m.scenes || len(m.running) < m.scenes:
+		res.set(open, "Not all scenes were drawn: no verdict.")
+	case !still:
+		res.set(failed, "Four software traces are too slow, even with the acquisition stopped.")
+		return "no"
+	case m.records == 0:
+		res.set(open, "Fast enough with the acquisition stopped; no record was read beside it, so the other half is not known.")
+	case !running:
+		res.set(failed, "Four software traces are fast enough only with the acquisition stopped.")
+		return "no"
+	case m.channels < 4:
+		res.set(measured, "Fast enough, but only %d channels were acquired: a four-channel scope must confirm it.", m.channels)
+	default:
+		res.set(passed, "Four software traces are fast enough, with the acquisition stopped and running.")
+		return "yes"
+	}
+	return unknown
+}
+
+// ms is d in milliseconds.
+// TRLC-LINKS: REQ-HD-020
+func ms(d time.Duration) float64 { return d.Seconds() * 1000 }

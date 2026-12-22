@@ -174,7 +174,8 @@ func work(o options, only map[string]bool) int {
 		mode = "automatic"
 	}
 	if o.quick {
-		p.touch, p.draw, p.rest, p.answer = time.Second, 8*time.Second, 2*time.Second, 5*time.Second
+		p.touch, p.rest, p.answer = time.Second, 2*time.Second, 5*time.Second
+		p.scene, p.least, p.scenes = 2*time.Second, 1, 1
 		mode += ", quick"
 	}
 	rep := newReport(mode)

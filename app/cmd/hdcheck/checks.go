@@ -14,14 +14,16 @@ import (
 type pace struct {
 	answer time.Duration // waiting for an answer
 	touch  time.Duration // a touch exercise
-	draw   time.Duration // the software traces
+	scene  time.Duration // one scene of the software traces
+	least  int           // pictures of a scene, whatever the time; 0: twenty
+	scenes int           // the first so many scenes; 0: all, and only then a verdict
 	rest   time.Duration // the resting hand (U8)
 	flick  time.Duration // between two changes of the plane's width
 }
 
 // unitPace is the pace on a scope.
 var unitPace = pace{
-	answer: 3 * time.Minute, touch: 6 * time.Second, draw: 8 * time.Second,
+	answer: 3 * time.Minute, touch: 6 * time.Second, scene: 2 * time.Second,
 	rest: 10 * time.Minute, flick: 900 * time.Millisecond,
 }
 
@@ -62,7 +64,7 @@ var checks = []check{
 	{"U2", "Ten divisions in 804 columns", true, (*runner).checkNarrow},
 	{"U3", "Our picture covers the plane", true, (*runner).checkCover},
 	{"Z", "Zoom split of the plane", true, (*runner).checkZoom},
-	{"U6", "Four software traces", true, (*runner).checkSoftware},
+	{tracesID, "Four software traces", true, (*runner).checkSoftware},
 	{"U4", "Touch panel: contacts, rate, jitter", false, (*runner).checkTouch},
 	{"U7", "From finger to picture", false, (*runner).checkDrag},
 	{"U5", "Text sizes and the size of a pixel", false, (*runner).checkText},

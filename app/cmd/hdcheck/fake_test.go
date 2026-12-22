@@ -89,6 +89,18 @@ func (f *fakeScope) Info() unitInfo {
 	return unitInfo{Model: "fake", Hardware: "0x30", ADC: "none", Vendor: "none", Channels: 4}
 }
 
+// Screen shows the page itself, as the app's framebuffer does.
+func (f *fakeScope) Screen() ([]byte, func() error, error) {
+	back := make([]byte, len(f.page))
+	return back, func() error {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		copy(f.page, back)
+		f.shows++
+		return nil
+	}, nil
+}
+
 func (f *fakeScope) Show(c *render.Image32) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -210,7 +222,7 @@ func (f *fakeScope) Touch() (<-chan touchReport, error) {
 }
 
 // fast is a pace for the tests.
-var fast = pace{answer: 5 * time.Second, touch: 400 * time.Millisecond, draw: 300 * time.Millisecond, rest: 500 * time.Millisecond, flick: tickEvery}
+var fast = pace{answer: 5 * time.Second, touch: 400 * time.Millisecond, scene: time.Millisecond, least: 2, scenes: 2, rest: 500 * time.Millisecond, flick: tickEvery}
 
 // The places a finger presses to choose the first or last button whatever
 // their number.

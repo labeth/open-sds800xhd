@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/labeth/open-dso-core/hal"
+	"github.com/labeth/open-dso-core/render/hdtracebench"
 	"github.com/labeth/open-sds800xhd/app/internal/mapengine"
 	"github.com/labeth/open-sds800xhd/app/internal/mmio"
 	"github.com/labeth/open-sds800xhd/app/internal/mmio/mmiotest"
@@ -156,22 +157,51 @@ func TestNoSignal(t *testing.T) {
 	want(t, rep, "U2", open)
 }
 
+// U6 draws with the acquisition stopped and running, on the display's own
+// path; a short run gives figures and no verdict.
 // TRLC-LINKS: REQ-HD-020
 func TestSoftwareTraces(t *testing.T) {
 	f := newFake()
-	rep := runChecks(t, f, true, "U6")
-	r := one(t, rep, "U6")
-	fps := value(t, r, "pictures per second, with new records")
-	can := value(t, r, "pictures per second the processor")
-	wantV := map[bool]string{true: passed, false: failed}[fps >= needFPS]
-	if fps < needFPS && can >= needFPS {
-		wantV = open
+	rep := runChecks(t, f, true, tracesID)
+	r := want(t, rep, tracesID, open)
+	for _, run := range []string{"stopped", "acquiring"} {
+		if value(t, r, run+", 1000 columns, 5 k: pictures") <= 0 {
+			t.Errorf("nothing measured with the acquisition %s", run)
+		}
 	}
-	if r.Verdict != wantV {
-		t.Errorf("%v pictures a second of %v is %s", fps, can, r.Verdict)
+	if value(t, r, "channels") != 4 || value(t, r, "records read") <= 0 {
+		t.Errorf("no records beside the drawing\n%s", rep.text())
 	}
-	if value(t, r, "traces") != 4 {
-		t.Error("not four traces")
+	if rep.Board.FastTraces != unknown || f.shows < 8 {
+		t.Errorf("fact %s after %d pictures", rep.Board.FastTraces, f.shows)
+	}
+}
+
+// Both runs must be fast enough, on four channels, for the fact to be yes.
+// TRLC-LINKS: REQ-HD-020
+func TestSoftwareTracesVerdict(t *testing.T) {
+	quick := []hdtracebench.Times{{Picture: 15 * time.Millisecond, Worst: 30 * time.Millisecond}}
+	slow := []hdtracebench.Times{{Picture: 25 * time.Millisecond, Worst: 30 * time.Millisecond}}
+	jerky := []hdtracebench.Times{{Picture: 15 * time.Millisecond, Worst: 50 * time.Millisecond}}
+	for _, c := range []struct {
+		name          string
+		m             traceRuns
+		fact, verdict string
+	}{
+		{"both", traceRuns{still: quick, running: quick, records: 9, channels: 4}, "yes", passed},
+		{"two channels", traceRuns{still: quick, running: quick, records: 9, channels: 2}, unknown, measured},
+		{"slow beside the acquisition", traceRuns{still: quick, running: slow, records: 9, channels: 4}, "no", failed},
+		{"jerky beside the acquisition", traceRuns{still: quick, running: jerky, records: 9, channels: 4}, "no", failed},
+		{"slow alone", traceRuns{still: slow, running: slow, channels: 4}, "no", failed},
+		{"no records", traceRuns{still: quick, running: quick, channels: 4}, unknown, open},
+		{"short", traceRuns{still: quick, running: quick, records: 9, channels: 4, short: true}, unknown, open},
+		{"stopped halfway", traceRuns{still: quick, records: 9, channels: 4}, unknown, open},
+	} {
+		c.m.scenes = 1
+		var r result
+		if fact := judgeTraces(&r, c.m); fact != c.fact || r.Verdict != c.verdict {
+			t.Errorf("%s: fact %s, verdict %s, want %s, %s", c.name, fact, r.Verdict, c.fact, c.verdict)
+		}
 	}
 }
 

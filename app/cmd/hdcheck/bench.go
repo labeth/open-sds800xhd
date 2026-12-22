@@ -32,6 +32,8 @@ type bench interface {
 	Info() unitInfo
 	// Show puts a page on the UI layer.
 	Show(c *render.Image32) error
+	// Screen is the UI layer's back buffer and what brings it to the panel.
+	Screen() (back []byte, present func() error, err error)
 	// Capture takes the picture the panel shows, both layers mixed.
 	Capture(dst *image.RGBA) error
 	// Configure stages s; the next Acquire commits it.
@@ -47,6 +49,9 @@ type bench interface {
 	// Registers makes the program's own register writes.
 	Registers() *registers
 }
+
+// errNoLayer is a scope without our own picture.
+var errNoLayer = errors.New("no UI layer (/dev/fb0)")
 
 // scopeBench is the scope through the app's own board code.
 type scopeBench struct {
@@ -101,13 +106,22 @@ func (s *scopeBench) Info() unitInfo {
 func (s *scopeBench) Show(c *render.Image32) error {
 	fb := s.b.Display().Framebuffer()
 	if fb == nil {
-		return errors.New("no UI layer (/dev/fb0)")
+		return errNoLayer
 	}
 	back, stride, row := fb.Back(), fb.Stride(), 4*c.Metrics().W
 	for y := range c.Metrics().H {
 		copy(back[y*stride:], c.Pix[y*row:(y+1)*row])
 	}
 	return fb.Present()
+}
+
+// TRLC-LINKS: REQ-HD-020
+func (s *scopeBench) Screen() ([]byte, func() error, error) {
+	fb := s.b.Display().Framebuffer()
+	if fb == nil {
+		return nil, nil, errNoLayer
+	}
+	return fb.Back(), fb.Present, nil
 }
 
 // TRLC-LINKS: REQ-HD-020
