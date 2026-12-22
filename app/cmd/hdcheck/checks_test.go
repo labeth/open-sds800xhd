@@ -411,7 +411,7 @@ func TestPanicRestores(t *testing.T) {
 // The restoring writes are the app's own, in its order.
 func TestRestoreIsTheAppsLayout(t *testing.T) {
 	ours, app := mmiotest.New(), mmiotest.New()
-	newRegisters(mmio.NewPlane("map", ours)).do("test", writeRestore)
+	newRegisters(mmio.NewPlane("acq", mmiotest.New()), mmio.NewPlane("map", ours)).do("test", writeRestore)
 	e := mapengine.New(mmio.NewPlane("map", app), mmio.NewPlane("acq", mmiotest.New()), 4)
 	e.ZoomSplit(false)
 	e.PixelMapping()

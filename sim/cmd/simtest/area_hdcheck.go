@@ -52,6 +52,15 @@ func checkHdcheck(r *harness.Run) []harness.Result {
 			res = append(res, harness.Fail(name, c, format, a...))
 		}
 	}
+	zoom := func(from, to string) (last int) {
+		last = -1
+		for _, e := range r.Log.Window(from, to) {
+			if e.Ev == evMMIO && e.Op == "w" && e.Address() == harness.BaseACQ+4*0x089 {
+				last = int(e.Value()) //nolint:gosec // G115: a 16-bit register
+			}
+		}
+		return last
+	}
 	auto := mapWrites(r.Log.Window("hdcheck auto start", "hdcheck auto exit"))
 	exit := r.Log.Marks("hdcheck auto exit")
 	add("runs to its end", len(exit) == 1 && exit[0] == "hdcheck auto exit 0", "%v", exit)
@@ -60,13 +69,15 @@ func checkHdcheck(r *harness.Run) []harness.Result {
 	split := slices.ContainsFunc(auto, func(w harness.RegWrite) bool { return w.Reg.Index == 0x092 && w.Val == 115 })
 	add("zoom split written", split, "MAP 0x092 = 115")
 	wrong := layoutMisses(auto)
-	add("registers back at the end", len(wrong) == 0, "misses: %v", wrong)
+	z := zoom("hdcheck auto start", "hdcheck auto exit")
+	add("registers back at the end", len(wrong) == 0 && z == 0, "misses: %v; ACQ 0x089 = %d", wrong, z)
 
 	before := mapWrites(r.Log.Window("hdcheck kill start", "hdcheck worker killed"))
 	after := mapWrites(r.Log.Window("hdcheck worker killed", "hdcheck kill exit"))
 	add("killed with the plane hidden", lastOf(before, 0x0FF) == 1, "MAP 0x0FF was %d when the worker died", lastOf(before, 0x0FF))
 	wrong = layoutMisses(after)
-	add("registers back after the kill", len(wrong) == 0, "misses: %v", wrong)
+	z = zoom("hdcheck worker killed", "hdcheck kill exit")
+	add("registers back after the kill", len(wrong) == 0 && z == 0, "misses: %v; ACQ 0x089 = %d", wrong, z)
 	return append(res, hdcheckReport(r)...)
 }
 

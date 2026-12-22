@@ -33,7 +33,8 @@ const (
 // several ways, for nobody here knows the real one), and a panel fed by
 // the test.
 type fakeScope struct {
-	bus    *mmiotest.Bus
+	bus    *mmiotest.Bus // MAP
+	acq    *mmiotest.Bus
 	regs   *registers
 	events chan hal.InputEvent
 	touch  chan touchReport
@@ -55,9 +56,9 @@ type fakeScope struct {
 }
 
 func newFake() *fakeScope {
-	bus := mmiotest.New()
+	bus, acq := mmiotest.New(), mmiotest.New()
 	f := &fakeScope{
-		bus: bus, regs: newRegisters(mmio.NewPlane("map", bus)), x: 19, y: 50,
+		bus: bus, acq: acq, regs: newRegisters(mmio.NewPlane("acq", acq), mmio.NewPlane("map", bus)), x: 19, y: 50,
 		events: make(chan hal.InputEvent, 256), touch: make(chan touchReport, 4096), page: make([]byte, 1024*600*4),
 	}
 	f.set.VoltsDiv = 1
@@ -295,6 +296,14 @@ func value(t *testing.T, r *result, name string) float64 {
 // state against the start-up layout.
 func checkWrites(t *testing.T, f *fakeScope) {
 	t.Helper()
+	for _, w := range f.acq.Writes {
+		if w != (mmiotest.Write{Off: 4 * 0x089, V: 0}) {
+			t.Errorf("ACQ write %#x = %d is not in the table", w.Off/4, w.V)
+		}
+	}
+	if len(f.acq.Writes) == 0 {
+		t.Error("the acquisition's zoom is not switched off")
+	}
 	allowed := map[mmiotest.Write]bool{}
 	for _, l := range [][]regWrite{writeNarrow, writeWide, writeLatch, writeBlank, writeShow, writeRestore} {
 		for _, w := range l {
@@ -308,7 +317,9 @@ func checkWrites(t *testing.T, f *fakeScope) {
 	}
 	end := map[int]uint16{}
 	for _, w := range writeRestore {
-		end[w.Idx] = w.Val
+		if w.Idx < idxACQ {
+			end[w.Idx] = w.Val
+		}
 	}
 	for idx, v := range end {
 		if got, ok := f.bus.Last(uint32(4 * idx)); !ok || got != uint32(v) {

@@ -16,6 +16,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -65,6 +66,13 @@ func run(o options) int {
 			"the vendor firmware starts. Then start hdcheck again. Nothing was touched.\n", p)
 		return 1
 	}
+	// One at a time: the name is free again when this process ends.
+	lock, err := net.Listen("unix", "@"+lockName) //nolint:noctx // a lock, not a service: nobody connects
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "hdcheck: it runs already:", err)
+		return 1
+	}
+	defer func() { _ = lock.Close() }() // the process ends anyway
 	exe, err := os.Executable()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "hdcheck:", err)
@@ -78,6 +86,9 @@ func run(o options) int {
 	}
 	return code
 }
+
+// lockName is the abstract socket that keeps a second copy away.
+const lockName = "hdcheck"
 
 // onlySet reads the -only flag.
 // TRLC-LINKS: REQ-HD-020
@@ -128,7 +139,7 @@ func recoverUnit(why string) {
 	}
 	defer func() { _ = b.Close() }() // the mappings end with the process anyway
 	b.Quiesce()
-	r := newRegisters(b.MAP)
+	r := newRegisters(b.ACQ, b.MAP)
 	r.do("guardian", writeRestore)
 	platform.Mark("hdcheck recovered")
 	note := fmt.Sprintf("hdcheck: %s. The guardian stopped the acquisition and put the registers back.\nThe result file beside this one holds what was finished before.\n", why)

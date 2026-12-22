@@ -10,7 +10,8 @@ import (
 )
 
 // regWrite is one write this program makes itself to the MAP register plane
-// (0x80040000 + 4·Idx): what it is and where the specs say so. Everything
+// (0x80040000 + 4·Idx), or with idxACQ added to the ACQ plane (0x80030000
+// + 4·Idx): what it is and where the specs say so. Everything
 // else that reaches the hardware is the app's own code (package
 // scopeboard), called as the app calls it.
 type regWrite struct {
@@ -19,11 +20,15 @@ type regWrite struct {
 	Name, Source string
 }
 
+// idxACQ marks an index of the ACQ plane.
+const idxACQ = 0x1000
+
 // The sources of the writes.
 const (
 	srcNarrow  = "spec 07 §3.1, §7.7: 804 with a side menu open"
 	srcMapping = "spec 07 §7.10 group 19 (the app: mapengine.PixelMapping)"
 	srcSplit   = "spec 07 §7.4, zoom off (the app: mapengine.ZoomSplit)"
+	srcZoomAcq = "spec 03 §6.5, zoom off (the app: package acq)"
 	srcBlank   = "spec 07 §3.2 (the app: mapengine.ShowWaveforms)"
 )
 
@@ -44,6 +49,7 @@ var (
 	writeShow  = []regWrite{{0x0FF, 0, "waveform plane shown", srcBlank}}
 	// writeRestore is the start-up layout: no split, 1000 columns, shown.
 	writeRestore = []regWrite{
+		{idxACQ + 0x089, 0, "zoom off in the acquisition", srcZoomAcq},
 		{0x10A, 0, "zoom window off", srcSplit},
 		{0x090, 1, "row counts valid", srcSplit},
 		{0x091, 480, "rows in all", srcSplit},
@@ -90,27 +96,34 @@ const maxWriteLog = 400
 // plain values, never read-modify-write, on its own view of the plane: the
 // board's view keeps its shadow, and neither relies on the other's.
 type registers struct {
+	acq   *mmio.Plane
 	mp    *mmio.Plane
 	start time.Time
 	log   []writeEntry
 	n     int
 }
 
-// newRegisters writes through mp.
+// newRegisters writes through the two planes.
 // TRLC-LINKS: REQ-HD-020
-func newRegisters(mp *mmio.Plane) *registers { return &registers{mp: mp, start: time.Now()} }
+func newRegisters(acq, mp *mmio.Plane) *registers {
+	return &registers{acq: acq, mp: mp, start: time.Now()}
+}
 
 // do makes the writes ws in order, for the reason why.
 // TRLC-LINKS: REQ-HD-020
 func (r *registers) do(why string, ws ...[]regWrite) {
 	for _, l := range ws {
 		for _, w := range l {
-			r.mp.Set(w.Idx, w.Val)
+			p, name, idx := r.mp, "MAP", w.Idx
+			if idx >= idxACQ {
+				p, name, idx = r.acq, "ACQ", idx-idxACQ
+			}
+			p.Set(idx, w.Val)
 			r.n++
 			if len(r.log) < maxWriteLog {
 				r.log = append(r.log, writeEntry{
 					AtMs: time.Since(r.start).Milliseconds(), Why: why,
-					Reg: fmt.Sprintf("MAP 0x%03X", w.Idx), Val: w.Val, Name: w.Name, Source: w.Source,
+					Reg: fmt.Sprintf("%s 0x%03X", name, idx), Val: w.Val, Name: w.Name, Source: w.Source,
 				})
 			}
 		}

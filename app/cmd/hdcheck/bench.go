@@ -70,11 +70,15 @@ func openScope(ctx context.Context) (*scopeBench, error) {
 	if err != nil {
 		return nil, err
 	}
-	w, err := mmio.Map(mmio.PhysMAP)
+	mp, err := mmio.Map(mmio.PhysMAP)
 	if err != nil {
 		return nil, fmt.Errorf("the MAP registers: %w", err)
 	}
-	s := newScopeBench(board, id, newRegisters(mmio.NewPlane("map", w)), log.Printf)
+	acq, err := mmio.Map(mmio.PhysACQ)
+	if err != nil {
+		return nil, fmt.Errorf("the ACQ registers: %w", err)
+	}
+	s := newScopeBench(board, id, newRegisters(mmio.NewPlane("acq", acq), mmio.NewPlane("map", mp)), log.Printf)
 	s.touch, s.terr = openTouch(log.Printf)
 	return s, nil
 }
