@@ -176,7 +176,6 @@ func TestSoftwareTraces(t *testing.T) {
 }
 
 // strokes feeds reports 10 ms apart from the program's time on.
-// TRLC-LINKS: REQ-HD-020
 func (f *fakeScope) strokes(n int, at func(i int) []contact) {
 	t0 := time.Now()
 	for i := range n {
@@ -184,7 +183,6 @@ func (f *fakeScope) strokes(n int, at func(i int) []contact) {
 	}
 }
 
-// TRLC-LINKS: REQ-HD-020
 func fingers(n int) []contact {
 	var cs []contact
 	for i := range n {
@@ -250,7 +248,6 @@ func TestTouchCheck(t *testing.T) {
 }
 
 // watchPages reports every page of r that takes answers.
-// TRLC-LINKS: REQ-HD-020
 func watchPages(r *runner) <-chan struct{} {
 	ch := make(chan struct{}, 1000)
 	r.opened = func() { ch <- struct{}{} }
@@ -258,7 +255,6 @@ func watchPages(r *runner) <-chan struct{} {
 }
 
 // next waits for the next page.
-// TRLC-LINKS: REQ-HD-020
 func next(t *testing.T, opened <-chan struct{}) {
 	t.Helper()
 	select {

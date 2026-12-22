@@ -19,7 +19,6 @@ import (
 	"github.com/labeth/open-sds800xhd/app/hdguard"
 )
 
-// TRLC-LINKS: REQ-HD-020
 func ev(typ, code uint16, v int32) []byte {
 	b := make([]byte, inputEventSize)
 	binary.LittleEndian.PutUint64(b, 100)
@@ -30,7 +29,6 @@ func ev(typ, code uint16, v int32) []byte {
 	return b
 }
 
-// TRLC-LINKS: REQ-HD-020
 func feedAll(d *touchDecoder, evs ...[]byte) (last touchReport) {
 	for _, e := range evs {
 		if r, ok := d.feed(e); ok {
@@ -141,12 +139,10 @@ type watchedScope struct {
 	n   int
 }
 
-// TRLC-LINKS: REQ-HD-020
 func (w *watchedScope) watch(r *runner, p page) {
 	r.show(p)
 }
 
-// TRLC-LINKS: REQ-HD-020
 func (w *watchedScope) Show(c *render.Image32) error {
 	for y := range 540 {
 		if col := c.At(1021, y); col == colText && !image.Pt(1021, y).In(undoRect) { // the mark in Undo's corner

@@ -55,7 +55,6 @@ type fakeScope struct {
 	stops int
 }
 
-// TRLC-LINKS: REQ-HD-020
 func newFake() *fakeScope {
 	bus, acq := mmiotest.New(), mmiotest.New()
 	f := &fakeScope{
@@ -67,7 +66,6 @@ func newFake() *fakeScope {
 }
 
 // frame is the record: 1 kHz, 0 to 3 V, rising at the trigger.
-// TRLC-LINKS: REQ-HD-020
 func (f *fakeScope) frame(ch int) *sample.Frame {
 	const n = 4000
 	q := f.set
@@ -87,12 +85,10 @@ func (f *fakeScope) frame(ch int) *sample.Frame {
 	return &sample.Frame{Traces: []sample.Trace{t}, SampleS: dt, WinPoints: n, TriggerAt: n / 2}
 }
 
-// TRLC-LINKS: REQ-HD-020
 func (f *fakeScope) Info() unitInfo {
 	return unitInfo{Model: "fake", Hardware: "0x30", ADC: "none", Vendor: "none", Channels: 4}
 }
 
-// TRLC-LINKS: REQ-HD-020
 func (f *fakeScope) Show(c *render.Image32) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -102,7 +98,6 @@ func (f *fakeScope) Show(c *render.Image32) error {
 }
 
 // columns is the plane's width, from the writes in their order.
-// TRLC-LINKS: REQ-HD-020
 func (f *fakeScope) columns() int {
 	w, next := 1000, 1000
 	for _, x := range f.bus.Writes {
@@ -120,7 +115,6 @@ func (f *fakeScope) columns() int {
 }
 
 // plane is the waveform plane's picture, transparent where empty.
-// TRLC-LINKS: REQ-HD-020
 func (f *fakeScope) plane() *image.RGBA {
 	img := image.NewRGBA(screenRect)
 	if v, _ := f.bus.Last(4 * 0x0FF); v == 1 || f.blind {
@@ -165,7 +159,6 @@ func (f *fakeScope) plane() *image.RGBA {
 	return img
 }
 
-// TRLC-LINKS: REQ-HD-020
 func (f *fakeScope) Capture(dst *image.RGBA) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -185,7 +178,6 @@ func (f *fakeScope) Capture(dst *image.RGBA) error {
 	return nil
 }
 
-// TRLC-LINKS: REQ-HD-020
 func (f *fakeScope) Configure(s setup) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -193,7 +185,6 @@ func (f *fakeScope) Configure(s setup) error {
 	return nil
 }
 
-// TRLC-LINKS: REQ-HD-020
 func (f *fakeScope) Acquire(context.Context) (*sample.Frame, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -207,14 +198,10 @@ func (f *fakeScope) Acquire(context.Context) (*sample.Frame, error) {
 	return fr, nil
 }
 
-// TRLC-LINKS: REQ-HD-020
 func (f *fakeScope) Stop() error                   { f.stops++; return nil }
-// TRLC-LINKS: REQ-HD-020
 func (f *fakeScope) Events() <-chan hal.InputEvent { return f.events }
-// TRLC-LINKS: REQ-HD-020
 func (f *fakeScope) Registers() *registers         { return f.regs }
 
-// TRLC-LINKS: REQ-HD-020
 func (f *fakeScope) Touch() (<-chan touchReport, error) {
 	if f.noPad {
 		return nil, errors.New("no panel")
@@ -230,14 +217,12 @@ var fast = pace{answer: 5 * time.Second, touch: 400 * time.Millisecond, draw: 30
 var firstButton, lastButton = image.Pt(30, 560), image.Pt(1010, 560)
 
 // tap is a finger going down and up at p.
-// TRLC-LINKS: REQ-HD-020
 func (f *fakeScope) tap(p image.Point) {
 	f.events <- hal.InputEvent{Kind: hal.TouchEvent, TouchX: p.X, TouchY: p.Y, Down: true}
 	f.events <- hal.InputEvent{Kind: hal.TouchEvent, TouchX: p.X, TouchY: p.Y}
 }
 
 // owner presses the same place again and again until the test ends.
-// TRLC-LINKS: REQ-HD-020
 func (f *fakeScope) owner(t *testing.T, p image.Point) {
 	t.Helper()
 	done := make(chan struct{})
@@ -258,7 +243,6 @@ func (f *fakeScope) owner(t *testing.T, p image.Point) {
 }
 
 // runChecks runs the named checks on f and returns the report.
-// TRLC-LINKS: REQ-HD-020
 func runChecks(t *testing.T, f *fakeScope, auto bool, only string) *report {
 	t.Helper()
 	set, err := onlySet(only)
@@ -276,7 +260,6 @@ func runChecks(t *testing.T, f *fakeScope, auto bool, only string) *report {
 }
 
 // one is the only result with that id.
-// TRLC-LINKS: REQ-HD-020
 func one(t *testing.T, rep *report, id string) *result {
 	t.Helper()
 	for i := range rep.Results {
@@ -288,7 +271,6 @@ func one(t *testing.T, rep *report, id string) *result {
 	return nil
 }
 
-// TRLC-LINKS: REQ-HD-020
 func want(t *testing.T, rep *report, id, verdict string) *result {
 	t.Helper()
 	r := one(t, rep, id)
@@ -299,7 +281,6 @@ func want(t *testing.T, rep *report, id, verdict string) *result {
 }
 
 // value is a number of a result by the start of its name.
-// TRLC-LINKS: REQ-HD-020
 func value(t *testing.T, r *result, name string) float64 {
 	t.Helper()
 	for _, n := range r.Numbers {
@@ -313,7 +294,6 @@ func value(t *testing.T, r *result, name string) float64 {
 
 // checkWrites holds every write against the documented table and the end
 // state against the start-up layout.
-// TRLC-LINKS: REQ-HD-020
 func checkWrites(t *testing.T, f *fakeScope) {
 	t.Helper()
 	for _, w := range f.acq.Writes {
@@ -354,7 +334,6 @@ func checkWrites(t *testing.T, f *fakeScope) {
 }
 
 // key is the front panel key that answers with option i.
-// TRLC-LINKS: REQ-HD-020
 func key(i int) hal.InputEvent {
 	return hal.InputEvent{Kind: hal.KeyEvent, Key: []string{coreui.KeyRunStop, coreui.KeySingle, coreui.KeyMenu}[i], Down: true}
 }
