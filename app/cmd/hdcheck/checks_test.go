@@ -1,0 +1,468 @@
+// ENGMODEL-OWNER-UNIT: FU-HD-HDCHECK
+
+package main
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"encoding/json"
+	"image"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/labeth/open-dso-core/hal"
+	"github.com/labeth/open-sds800xhd/app/internal/mapengine"
+	"github.com/labeth/open-sds800xhd/app/internal/mmio"
+	"github.com/labeth/open-sds800xhd/app/internal/mmio/mmiotest"
+)
+
+// The scope as the design hopes: every check that needs nobody passes and
+// nothing is asked.
+func TestAutomaticRunOnTheHopedForScope(t *testing.T) {
+	f := newFake()
+	rep := runChecks(t, f, true, "")
+	for _, id := range []string{"U1", "U2", "U3", "Z"} {
+		want(t, rep, id, passed)
+	}
+	for _, id := range []string{"U4", "U5", "U7", "U8", "U9"} {
+		want(t, rep, id, skipped)
+	}
+	if rep.Board.NarrowPlane != "yes" || !rep.Restored {
+		t.Errorf("NarrowPlane %q, restored %v", rep.Board.NarrowPlane, rep.Restored)
+	}
+	r := one(t, rep, "U1")
+	if x, y := value(t, r, "plane: first column"), value(t, r, "plane: first row"); x != 19 || !within(y, 50, 1) {
+		t.Errorf("plane at %v, %v", x, y)
+	}
+	if hz := value(t, r, "signal"); !within(hz, 1000, 2) {
+		t.Errorf("signal %v Hz", hz)
+	}
+	u2 := one(t, rep, "U2")
+	if w := value(t, u2, "columns with 0x0C4 alone"); !within(w, 804, 1) {
+		t.Errorf("narrow width %v", w)
+	}
+	if len(rep.pics) < 4 {
+		t.Errorf("%d pictures", len(rep.pics))
+	}
+	if f.stops == 0 {
+		t.Error("the acquisition was not stopped")
+	}
+}
+
+func TestPlaneSomewhereElse(t *testing.T) {
+	for _, at := range []image.Point{{12, 50}, {19, 56}, {22, 47}} {
+		f := newFake()
+		f.x, f.y = at.X, at.Y
+		r := want(t, runChecks(t, f, true, "U1"), "U1", failed)
+		if x, y := value(t, r, "plane: first column"), value(t, r, "plane: first row"); x != float64(at.X) || !within(y, float64(at.Y), 1) {
+			t.Errorf("measured %v, %v; it is at %v", x, y, at)
+		}
+	}
+}
+
+func TestNarrowPlane(t *testing.T) {
+	for _, c := range []struct {
+		name    string
+		mode    int
+		pulse   bool
+		verdict string
+		fact    string
+		note    string
+	}{
+		{"squeezed at once", doesSqueeze, false, passed, "yes", "0x0C4 alone, on a new record: " + squeezed},
+		{"squeezed after the pulse", doesSqueeze, true, passed, "yes", "0x08F, on a new record: " + squeezed},
+		{"cut", doesCut, false, failed, "no", cut},
+		{"ignored", doesNothing, false, failed, "no", unchanged},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFake()
+			f.narrow, f.needPulse = c.mode, c.pulse
+			rep := runChecks(t, f, true, "U2")
+			r := want(t, rep, "U2", c.verdict)
+			if rep.Board.NarrowPlane != c.fact {
+				t.Errorf("NarrowPlane %q, want %q", rep.Board.NarrowPlane, c.fact)
+			}
+			if !strings.Contains(strings.Join(r.Notes, "\n"), c.note) {
+				t.Errorf("no note %q in %q", c.note, r.Notes)
+			}
+			if f.columns() != 1000 {
+				t.Errorf("left at %d columns", f.columns())
+			}
+		})
+	}
+}
+
+func TestCoverAndSplitFailures(t *testing.T) {
+	f := newFake()
+	f.leaks = true
+	if r := want(t, runChecks(t, f, true, "U3"), "U3", failed); value(t, r, "pixels of the blue field") == 0 {
+		t.Error("no pixel counted")
+	}
+	f = newFake()
+	f.badSplit = true
+	want(t, runChecks(t, f, true, "Z"), "Z", failed)
+}
+
+// A capture without the plane decides nothing by itself: the owner does.
+func TestBlindCaptureNeedsTheOwner(t *testing.T) {
+	f := newFake()
+	f.blind = true
+	rep := runChecks(t, f, true, "U1,U2,U3,Z")
+	for _, id := range []string{"U1", "U2", "U3", "Z"} {
+		want(t, rep, id, open)
+	}
+	if rep.Board.NarrowPlane != unknown {
+		t.Errorf("NarrowPlane %q", rep.Board.NarrowPlane)
+	}
+	f = newFake()
+	f.blind = true
+	f.owner(t, firstButton) // "Ready", then "Yes"
+	rep = runChecks(t, f, false, "U1,U2,U3,Z")
+	for _, id := range []string{"U1", "U2", "U3", "Z"} {
+		want(t, rep, id, passed)
+	}
+	if a := one(t, rep, "U2").Answers; len(a) != 3 || !strings.HasSuffix(a[2], "A clean change") {
+		t.Errorf("answers %q", a)
+	}
+}
+
+// The owner and the measurement disagree: nothing is settled.
+func TestDisagreement(t *testing.T) {
+	var r result
+	yes, no := true, false
+	if f := settle(&r, &yes, &no); f != unknown || r.Verdict != open {
+		t.Errorf("fact %s, verdict %s", f, r.Verdict)
+	}
+	if f := settle(&r, nil, &no); f != "no" || r.Verdict != failed {
+		t.Errorf("fact %s, verdict %s", f, r.Verdict)
+	}
+}
+
+func TestNoSignal(t *testing.T) {
+	f := newFake()
+	f.dead = true
+	rep := runChecks(t, f, true, "U1,U2")
+	want(t, rep, "U1", open)
+	want(t, rep, "U2", open)
+}
+
+func TestSoftwareTraces(t *testing.T) {
+	f := newFake()
+	rep := runChecks(t, f, true, "U6")
+	r := one(t, rep, "U6")
+	fps := value(t, r, "pictures per second, with new records")
+	can := value(t, r, "pictures per second the processor")
+	wantV := map[bool]string{true: passed, false: failed}[fps >= needFPS]
+	if fps < needFPS && can >= needFPS {
+		wantV = open
+	}
+	if r.Verdict != wantV {
+		t.Errorf("%v pictures a second of %v is %s", fps, can, r.Verdict)
+	}
+	if value(t, r, "traces") != 4 {
+		t.Error("not four traces")
+	}
+}
+
+// strokes feeds reports 10 ms apart from the program's time on.
+func (f *fakeScope) strokes(n int, at func(i int) []contact) {
+	t0 := time.Now()
+	for i := range n {
+		f.touch <- touchReport{T: t0.Add(time.Duration(i-n) * 10 * time.Millisecond), Protocol: protoB, Contacts: at(i)}
+	}
+}
+
+func fingers(n int) []contact {
+	var cs []contact
+	for i := range n {
+		cs = append(cs, contact{Slot: i, ID: i, X: 60 + 90*i, Y: 300})
+	}
+	return cs
+}
+
+func TestTouchCheck(t *testing.T) {
+	for _, c := range []struct {
+		name          string
+		most, jitter  int
+		swap          bool
+		periodVerdict string
+	}{
+		{"good panel", 10, 1, false, passed},
+		{"two contacts only", 2, 1, false, failed},
+		{"restless", 10, 9, false, failed},
+		{"numbers exchanged", 10, 1, true, failed},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			f := newFake()
+			rep := newReport("test")
+			r := newRunner(t.Context(), f, rep, fast, false, func() {}, nil)
+			res := result{ID: "U4", Verdict: open}
+			opened := watchPages(r)
+			done := make(chan struct{})
+			go func() {
+				defer close(done)
+				r.checkTouch(&res)
+			}()
+			stage := func(n int, at func(i int) []contact) {
+				next(t, opened)
+				f.strokes(n, at)
+			}
+			stage(30, func(int) []contact { return fingers(c.most) })
+			stage(30, func(i int) []contact { return []contact{{ID: 1, X: 100 + 10*i, Y: 200}} })
+			stage(30, func(i int) []contact { return []contact{{ID: 1, X: 300 + i%2*c.jitter, Y: 200}} })
+			stage(30, func(i int) []contact {
+				a, b := contact{ID: 1, X: 100, Y: 200}, contact{ID: 2, X: 400, Y: 200}
+				if c.swap && i >= 15 {
+					a.X, b.X = b.X, a.X
+				}
+				return []contact{a, b}
+			})
+			f.owner(t, firstButton)
+			select {
+			case <-done:
+			case <-time.After(60 * time.Second):
+				t.Fatal("the check does not end")
+			}
+			rep.Results = append(rep.Results, res)
+			want(t, rep, "U4", c.periodVerdict)
+			if got := value(t, &res, "contacts at once"); got != float64(c.most) {
+				t.Errorf("%v contacts", got)
+			}
+			if hz := value(t, &res, "reports per second, one"); !within(hz, 100, 1) {
+				t.Errorf("%v reports a second", hz)
+			}
+		})
+	}
+}
+
+// watchPages reports every page of r that takes answers.
+func watchPages(r *runner) <-chan struct{} {
+	ch := make(chan struct{}, 1000)
+	r.opened = func() { ch <- struct{}{} }
+	return ch
+}
+
+// next waits for the next page.
+func next(t *testing.T, opened <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-opened:
+	case <-time.After(30 * time.Second):
+		t.Fatal("no page")
+	}
+}
+
+func TestDragCheck(t *testing.T) {
+	f := newFake()
+	r := newRunner(t.Context(), f, newReport("test"), fast, false, func() {}, nil)
+	r.set = setup{Channels: []int{0}, VoltsDiv: 1, TdivS: signalTdiv}
+	res := result{ID: "U7"}
+	opened := watchPages(r)
+	done := make(chan struct{})
+	go func() { defer close(done); r.checkDrag(&res) }()
+	next(t, opened)
+	for i := range 40 {
+		f.touch <- touchReport{T: time.Now().Add(-20 * time.Millisecond), Contacts: []contact{{ID: 1, X: 100 + 10*i, Y: 300}}}
+		time.Sleep(15 * time.Millisecond)
+	}
+	next(t, opened)
+	f.events <- key(0)
+	<-done
+	if res.Verdict != measured {
+		t.Fatalf("%+v", res)
+	}
+	if d := value(t, &res, "finger to picture, median"); d < 20 || d > 500 {
+		t.Errorf("%v ms", d)
+	}
+}
+
+func TestRestCheck(t *testing.T) {
+	f := newFake()
+	r := newRunner(t.Context(), f, newReport("test"), fast, false, func() {}, nil)
+	res := result{ID: "U8"}
+	opened := watchPages(r)
+	done := make(chan struct{})
+	go func() { defer close(done); r.checkRest(&res) }()
+	next(t, opened)
+	f.strokes(100, func(i int) []contact {
+		var cs []contact
+		if i > 10 && i < 90 {
+			cs = append(cs, contact{ID: 1, X: 500, Y: 500}) // rests 0.8 s
+		}
+		if i > 20 && i < 30 {
+			cs = append(cs, contact{ID: 2, X: 100 + 3*i, Y: 500}) // slides 27 px
+		}
+		if i > 40 && i < 43 {
+			cs = append(cs, contact{ID: 3, X: 100, Y: 100})
+		}
+		return cs
+	})
+	<-done
+	for name, n := range map[string]float64{"contacts": 3, "contacts that moved": 1, "contacts longer": 1, "short": 1, "times with three": 0} {
+		if got := value(t, &res, name); got != n {
+			t.Errorf("%s: %v, want %v", name, got, n)
+		}
+	}
+	f.noPad = true
+	res = result{}
+	r.checkRest(&res)
+	if res.Finding != "Not measured." {
+		t.Errorf("without a panel: %q", res.Finding)
+	}
+}
+
+func TestTextCheck(t *testing.T) {
+	f := newFake()
+	r := newRunner(t.Context(), f, newReport("test"), fast, false, func() {}, nil)
+	opened := watchPages(r)
+	answer := func(run func(*result), keys ...int) result {
+		res := result{ID: "U5"}
+		done := make(chan struct{})
+		go func() { defer close(done); run(&res) }()
+		for _, k := range keys {
+			next(t, opened)
+			f.events <- key(k)
+		}
+		<-done
+		return res
+	}
+	// All five lines read; 135 + 1 mm; the height taken as it is, measured.
+	res := answer(r.checkText, 0, 0, 0, 0, 0, 1, 2, 2, 0)
+	if res.Verdict != passed || value(t, &res, "smallest capitals") != 10 {
+		t.Errorf("%+v", res)
+	}
+	if v := value(t, &res, "pixels per millimetre across"); !within(v, 900.0/136, 0.001) {
+		t.Errorf("across %v", v)
+	}
+	// The third line is too small; the rulers are not measured.
+	res = answer(r.checkText, 0, 0, 1, 2, 1, 2, 1)
+	if res.Verdict != failed || value(t, &res, "smallest capitals") != 16 {
+		t.Errorf("%+v", res)
+	}
+	r.answer = 50 * time.Millisecond
+	res = answer(r.checkText)
+	if res.Verdict != open {
+		t.Errorf("without an answer: %+v", res)
+	}
+}
+
+func TestHintCheck(t *testing.T) {
+	f := newFake()
+	p := fast
+	r := newRunner(t.Context(), f, newReport("test"), p, false, func() {}, nil)
+	res := result{ID: "U9"}
+	opened := watchPages(r)
+	done := make(chan struct{})
+	go func() { defer close(done); r.checkHints(&res) }()
+	next(t, opened)
+	f.events <- key(0) // Start
+	next(t, opened)
+	f.tap(image.Pt(500, 300))
+	f.tap(image.Pt(100, 560)) // the cell
+	next(t, opened)
+	f.tap(image.Pt(1000, 20)) // a tap on Undo is not it
+	f.events <- hal.InputEvent{Kind: hal.TouchEvent, TouchX: 1000, TouchY: 20, Down: true}
+	select {
+	case <-done:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the check does not end")
+	}
+	if res.Verdict != passed || value(t, &res, "touches before the channel") != 1 || value(t, &res, "touches before the list") != 1 {
+		t.Errorf("%+v", res)
+	}
+}
+
+// Stopped in the middle, the rest is skipped and the registers are back.
+func TestStoppedInTheMiddle(t *testing.T) {
+	f := newFake()
+	ctx, cancel := context.WithCancel(t.Context())
+	rep := newReport("test")
+	r := newRunner(ctx, f, rep, fast, true, func() {}, func(rep *report) {
+		if len(rep.Results) == 1 {
+			cancel()
+		}
+	})
+	r.run(nil)
+	want(t, rep, "U1", passed)
+	want(t, rep, "U2", skipped)
+	checkWrites(t, f)
+}
+
+// A panic in a check still puts the registers back.
+func TestPanicRestores(t *testing.T) {
+	f := newFake()
+	rep := newReport("test")
+	r := newRunner(t.Context(), f, rep, fast, true, func() {}, func(*report) { panic("full") })
+	r.regs.do("test", writeNarrow, writeBlank)
+	func() {
+		defer func() {
+			if recover() == nil {
+				t.Error("no panic")
+			}
+		}()
+		r.run(nil)
+	}()
+	checkWrites(t, f)
+}
+
+// The restoring writes are the app's own, in its order.
+func TestRestoreIsTheAppsLayout(t *testing.T) {
+	ours, app := mmiotest.New(), mmiotest.New()
+	newRegisters(mmio.NewPlane("map", ours)).do("test", writeRestore)
+	e := mapengine.New(mmio.NewPlane("map", app), mmio.NewPlane("acq", mmiotest.New()), 4)
+	e.ZoomSplit(false)
+	e.PixelMapping()
+	e.ShowWaveforms(true)
+	if !slices.Equal(ours.Writes, app.Writes) {
+		t.Errorf("ours %v\napp  %v", ours.Writes, app.Writes)
+	}
+}
+
+func TestReportFile(t *testing.T) {
+	f := newFake()
+	rep := runChecks(t, f, true, "U1,U2")
+	rep.End = "complete"
+	z, err := rep.zip(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(z), int64(len(z)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string][]byte{}
+	for _, e := range zr.File {
+		r, err := e.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		var b bytes.Buffer
+		if _, err := b.ReadFrom(r); err != nil {
+			t.Fatal(err)
+		}
+		files[e.Name] = b.Bytes()
+	}
+	if !strings.Contains(string(files["result.txt"]), "U2  PASS") || !strings.Contains(string(files["result.txt"]), "Cannot be checked safely") {
+		t.Errorf("result.txt:\n%s", files["result.txt"])
+	}
+	var back report
+	if err := json.Unmarshal(files["result.json"], &back); err != nil {
+		t.Fatal(err)
+	}
+	if len(back.Results) != 2 || back.Board.NarrowPlane != "yes" || len(back.Writes) == 0 || back.Writes[0].Source == "" || len(back.NotSafe) != len(notSafe) {
+		t.Errorf("result.json: %+v", back)
+	}
+	for _, c := range back.Results {
+		for _, n := range c.Pictures {
+			if !bytes.HasPrefix(files[n], []byte("\x89PNG")) {
+				t.Errorf("no picture %s", n)
+			}
+		}
+	}
+	if small, err := rep.zip(false); err != nil || len(small) > 100_000 {
+		t.Errorf("without pictures %d bytes, %v", len(small), err)
+	}
+}
