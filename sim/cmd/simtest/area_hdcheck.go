@@ -19,6 +19,7 @@ import (
 // values, and that the registers are back at the app's start-up layout both
 // at its end and when it is killed. The simulator's capture has no waveform
 // layer, so what the plane shows is not checked here.
+// TRLC-LINKS: REQ-HD-014, REQ-HD-020
 func init() {
 	register(area{
 		name: "hdcheck", title: "the owner's check program: writes, result, recovery",

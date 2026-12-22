@@ -17,6 +17,7 @@ FACES = [("s14", SANS, 14), ("s16", SANS, 16), ("s20", SANS, 20), ("s28", BOLD, 
 RUNES = [chr(c) for c in range(32, 127)] + list("·×µ−–")
 
 
+# TRLC-LINKS: REQ-HD-020
 def glyph(font, ch, asc):
     adv = round(font.getlength(ch))
     im = Image.new("L", (adv + 16, asc + 20), 0)

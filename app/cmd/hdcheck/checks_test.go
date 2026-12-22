@@ -21,6 +21,7 @@ import (
 
 // The scope as the design hopes: every check that needs nobody passes and
 // nothing is asked.
+// TRLC-LINKS: REQ-HD-020
 func TestAutomaticRunOnTheHopedForScope(t *testing.T) {
 	f := newFake()
 	rep := runChecks(t, f, true, "")
@@ -52,6 +53,7 @@ func TestAutomaticRunOnTheHopedForScope(t *testing.T) {
 	}
 }
 
+// TRLC-LINKS: REQ-HD-020
 func TestPlaneSomewhereElse(t *testing.T) {
 	for _, at := range []image.Point{{12, 50}, {19, 56}, {22, 47}} {
 		f := newFake()
@@ -63,6 +65,7 @@ func TestPlaneSomewhereElse(t *testing.T) {
 	}
 }
 
+// TRLC-LINKS: REQ-HD-020
 func TestNarrowPlane(t *testing.T) {
 	for _, c := range []struct {
 		name    string
@@ -95,6 +98,7 @@ func TestNarrowPlane(t *testing.T) {
 	}
 }
 
+// TRLC-LINKS: REQ-HD-020
 func TestCoverAndSplitFailures(t *testing.T) {
 	f := newFake()
 	f.leaks = true
@@ -107,6 +111,7 @@ func TestCoverAndSplitFailures(t *testing.T) {
 }
 
 // A capture without the plane decides nothing by itself: the owner does.
+// TRLC-LINKS: REQ-HD-020
 func TestBlindCaptureNeedsTheOwner(t *testing.T) {
 	f := newFake()
 	f.blind = true
@@ -130,6 +135,7 @@ func TestBlindCaptureNeedsTheOwner(t *testing.T) {
 }
 
 // The owner and the measurement disagree: nothing is settled.
+// TRLC-LINKS: REQ-HD-020
 func TestDisagreement(t *testing.T) {
 	var r result
 	yes, no := true, false
@@ -141,6 +147,7 @@ func TestDisagreement(t *testing.T) {
 	}
 }
 
+// TRLC-LINKS: REQ-HD-020
 func TestNoSignal(t *testing.T) {
 	f := newFake()
 	f.dead = true
@@ -149,6 +156,7 @@ func TestNoSignal(t *testing.T) {
 	want(t, rep, "U2", open)
 }
 
+// TRLC-LINKS: REQ-HD-020
 func TestSoftwareTraces(t *testing.T) {
 	f := newFake()
 	rep := runChecks(t, f, true, "U6")
@@ -168,6 +176,7 @@ func TestSoftwareTraces(t *testing.T) {
 }
 
 // strokes feeds reports 10 ms apart from the program's time on.
+// TRLC-LINKS: REQ-HD-020
 func (f *fakeScope) strokes(n int, at func(i int) []contact) {
 	t0 := time.Now()
 	for i := range n {
@@ -175,6 +184,7 @@ func (f *fakeScope) strokes(n int, at func(i int) []contact) {
 	}
 }
 
+// TRLC-LINKS: REQ-HD-020
 func fingers(n int) []contact {
 	var cs []contact
 	for i := range n {
@@ -183,6 +193,7 @@ func fingers(n int) []contact {
 	return cs
 }
 
+// TRLC-LINKS: REQ-HD-020
 func TestTouchCheck(t *testing.T) {
 	for _, c := range []struct {
 		name          string
@@ -239,6 +250,7 @@ func TestTouchCheck(t *testing.T) {
 }
 
 // watchPages reports every page of r that takes answers.
+// TRLC-LINKS: REQ-HD-020
 func watchPages(r *runner) <-chan struct{} {
 	ch := make(chan struct{}, 1000)
 	r.opened = func() { ch <- struct{}{} }
@@ -246,6 +258,7 @@ func watchPages(r *runner) <-chan struct{} {
 }
 
 // next waits for the next page.
+// TRLC-LINKS: REQ-HD-020
 func next(t *testing.T, opened <-chan struct{}) {
 	t.Helper()
 	select {
@@ -255,6 +268,7 @@ func next(t *testing.T, opened <-chan struct{}) {
 	}
 }
 
+// TRLC-LINKS: REQ-HD-020
 func TestDragCheck(t *testing.T) {
 	f := newFake()
 	r := newRunner(t.Context(), f, newReport("test"), fast, false, func() {}, nil)
@@ -279,6 +293,7 @@ func TestDragCheck(t *testing.T) {
 	}
 }
 
+// TRLC-LINKS: REQ-HD-020
 func TestRestCheck(t *testing.T) {
 	f := newFake()
 	r := newRunner(t.Context(), f, newReport("test"), fast, false, func() {}, nil)
@@ -314,6 +329,7 @@ func TestRestCheck(t *testing.T) {
 	}
 }
 
+// TRLC-LINKS: REQ-HD-020
 func TestTextCheck(t *testing.T) {
 	f := newFake()
 	r := newRunner(t.Context(), f, newReport("test"), fast, false, func() {}, nil)
@@ -349,6 +365,7 @@ func TestTextCheck(t *testing.T) {
 	}
 }
 
+// TRLC-LINKS: REQ-HD-020
 func TestHintCheck(t *testing.T) {
 	f := newFake()
 	p := fast
@@ -376,6 +393,7 @@ func TestHintCheck(t *testing.T) {
 }
 
 // Stopped in the middle, the rest is skipped and the registers are back.
+// TRLC-LINKS: REQ-HD-020
 func TestStoppedInTheMiddle(t *testing.T) {
 	f := newFake()
 	ctx, cancel := context.WithCancel(t.Context())
@@ -392,6 +410,7 @@ func TestStoppedInTheMiddle(t *testing.T) {
 }
 
 // A panic in a check still puts the registers back.
+// TRLC-LINKS: REQ-HD-020
 func TestPanicRestores(t *testing.T) {
 	f := newFake()
 	rep := newReport("test")
@@ -409,6 +428,7 @@ func TestPanicRestores(t *testing.T) {
 }
 
 // The restoring writes are the app's own, in its order.
+// TRLC-LINKS: REQ-HD-020
 func TestRestoreIsTheAppsLayout(t *testing.T) {
 	ours, app := mmiotest.New(), mmiotest.New()
 	newRegisters(mmio.NewPlane("acq", mmiotest.New()), mmio.NewPlane("map", ours)).do("test", writeRestore)
@@ -421,6 +441,7 @@ func TestRestoreIsTheAppsLayout(t *testing.T) {
 	}
 }
 
+// TRLC-LINKS: REQ-HD-020
 func TestReportFile(t *testing.T) {
 	f := newFake()
 	rep := runChecks(t, f, true, "U1,U2")

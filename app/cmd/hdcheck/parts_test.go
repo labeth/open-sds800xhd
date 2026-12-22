@@ -19,6 +19,7 @@ import (
 	"github.com/labeth/open-sds800xhd/app/hdguard"
 )
 
+// TRLC-LINKS: REQ-HD-020
 func ev(typ, code uint16, v int32) []byte {
 	b := make([]byte, inputEventSize)
 	binary.LittleEndian.PutUint64(b, 100)
@@ -29,6 +30,7 @@ func ev(typ, code uint16, v int32) []byte {
 	return b
 }
 
+// TRLC-LINKS: REQ-HD-020
 func feedAll(d *touchDecoder, evs ...[]byte) (last touchReport) {
 	for _, e := range evs {
 		if r, ok := d.feed(e); ok {
@@ -38,6 +40,7 @@ func feedAll(d *touchDecoder, evs ...[]byte) (last touchReport) {
 	return last
 }
 
+// TRLC-LINKS: REQ-HD-020
 func TestTouchDecoder(t *testing.T) {
 	d := newTouchDecoder()
 	r := feedAll(d,
@@ -61,6 +64,7 @@ func TestTouchDecoder(t *testing.T) {
 	}
 }
 
+// TRLC-LINKS: REQ-HD-020
 func TestInputNode(t *testing.T) {
 	const list = "N: Name=\"gpio-keys\"\nH: Handlers=event0\n\nN: Name=\"goodix-ts\"\nH: Handlers=mouse0 event3 \n"
 	if n, err := inputNode(list, touchName); err != nil || n != "/dev/input/event3" {
@@ -71,6 +75,7 @@ func TestInputNode(t *testing.T) {
 	}
 }
 
+// TRLC-LINKS: REQ-HD-020
 func TestPresses(t *testing.T) {
 	p := newPresses(2)
 	touch := func(x int, down bool) hal.InputEvent {
@@ -94,6 +99,7 @@ func TestPresses(t *testing.T) {
 
 // Every letter of the pages is in every face, and no page's text runs off
 // the screen or into its buttons.
+// TRLC-LINKS: REQ-HD-020
 func TestPagesFit(t *testing.T) {
 	if len(faces) != 8 {
 		t.Fatalf("%d faces", len(faces))
@@ -135,10 +141,12 @@ type watchedScope struct {
 	n   int
 }
 
+// TRLC-LINKS: REQ-HD-020
 func (w *watchedScope) watch(r *runner, p page) {
 	r.show(p)
 }
 
+// TRLC-LINKS: REQ-HD-020
 func (w *watchedScope) Show(c *render.Image32) error {
 	for y := range 540 {
 		if col := c.At(1021, y); col == colText && !image.Pt(1021, y).In(undoRect) { // the mark in Undo's corner
@@ -160,6 +168,7 @@ func (w *watchedScope) Show(c *render.Image32) error {
 	return w.fakeScope.Show(c)
 }
 
+// TRLC-LINKS: REQ-HD-020
 func TestOnlySet(t *testing.T) {
 	if s, err := onlySet("u1, Z"); err != nil || !s["U1"] || !s["Z"] || len(s) != 2 {
 		t.Errorf("%v, %v", s, err)
@@ -169,6 +178,7 @@ func TestOnlySet(t *testing.T) {
 	}
 }
 
+// TRLC-LINKS: REQ-HD-020
 func TestOpenFirmwareIsFound(t *testing.T) {
 	dir := t.TempDir()
 	add := func(pid, cmd string) {
@@ -191,6 +201,7 @@ func TestOpenFirmwareIsFound(t *testing.T) {
 }
 
 // The result goes to the stick, and without one to p12 through the guard.
+// TRLC-LINKS: REQ-HD-020
 func TestStore(t *testing.T) {
 	root, usb, old := t.TempDir(), t.TempDir(), stick
 	restore, err := hdguard.FS.SetRoot(root)
@@ -217,6 +228,7 @@ func TestStore(t *testing.T) {
 }
 
 // The worker's part of TestGuardian: this test binary run again.
+// TRLC-LINKS: REQ-HD-020
 func TestHelperWorker(t *testing.T) {
 	how := os.Getenv("HDCHECK_HELPER")
 	if how == "" {
@@ -249,6 +261,7 @@ func TestHelperWorker(t *testing.T) {
 	}
 }
 
+// TRLC-LINKS: REQ-HD-020
 func TestGuardian(t *testing.T) {
 	for _, c := range []struct {
 		how, why string

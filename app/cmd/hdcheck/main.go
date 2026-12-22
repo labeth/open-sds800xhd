@@ -40,6 +40,7 @@ type options struct {
 	quick  bool
 }
 
+// TRLC-LINKS: REQ-HD-020
 func main() {
 	var o options
 	flag.BoolVar(&o.auto, "auto", false, "run only the checks that need nobody at the scope, and ask nothing")
