@@ -1167,6 +1167,12 @@ In picture 31 "Leave" stands where Undo stands everywhere else. A tap out of hab
 - Measure takes no lease. On a record of more than 100,000 samples its mean and RMS are worked out from an envelope and are wrong. **Slice 12 has to take a lease for them.**
 - The numbers 100,000, 1 M and 4,000 buckets are to be set by U10.
 
+### E8. The way to main
+
+The core and the 800's repository share one file, the composition of the demonstration (`simdemo/testdata/compositions/open-sds800xhd.json`), and the 800 uses new parts of the core. **They have to reach main together: core first, then at once the 800.** With only one of them there, the 800's tests are red.
+
+`hal.PartScreenWindow` belongs to `hal.ReadoutParts` and not to `hal.Features`: the panel explains the features, and the SDS1000DL+ gives the same reason for all of them.
+
 ### Next wave: 7, 10 and 11 together, then 8
 
 **7, 10 and 11 can start at once.** They share no file: 7 is `render/`, 10 is `uimodel/panel/`, 11 is the 800's repository. **8** starts when 7 has committed `hd_text.go` and `hd_icons.go`, which 7 does first. **12 and 13** wait for 7 and 10: they draw with 7's parts and add gestures to 10's table. Then they can run together. **14** needs only 9 and can start at any time.
