@@ -96,6 +96,7 @@ const (
 	touchLiveFor = 300 * time.Millisecond // a record this young is live
 	touchMaxHits = 128
 	touchMaxTake = 32
+	touchMaxDown = 10
 )
 
 // touchGUI is the touch layout's loop: contacts to gestures to settings, and
@@ -118,6 +119,8 @@ type touchGUI struct {
 	targets  []gesture.Target
 	events   []gesture.Event
 	contacts [touchMaxTake]gesture.Contact
+	down     [touchMaxDown]bool  // the contacts on the glass
+	clock    time.Time           // the latest time the recogniser was told
 	draw     func(*sample.Frame) // g.drawFrame, once: a method value allocates
 
 	mode   coreui.Screen
@@ -160,9 +163,9 @@ func (g *touchGUI) run(frames touchFrames, contacts touchContacts, stop <-chan s
 			g.setLight(true)
 			return
 		case <-woken:
-			g.input(contacts, time.Now())
+			g.input(contacts)
 		case <-t.C:
-			g.tick(time.Now())
+			g.tick(contacts, time.Now())
 		}
 		g.step(frames, time.Now())
 	}
@@ -170,13 +173,20 @@ func (g *touchGUI) run(frames touchFrames, contacts touchContacts, stop <-chan s
 
 // input takes the contacts that wait.
 // TRLC-LINKS: REQ-HD-019
-func (g *touchGUI) input(contacts touchContacts, now time.Time) {
+func (g *touchGUI) input(contacts touchContacts) {
 	for {
 		n, reset := contacts.Take(g.contacts[:])
 		if reset {
-			g.gestures(g.fingers.Reset(now, g.events[:0]))
+			g.down = [touchMaxDown]bool{}
+			g.gestures(g.fingers.Reset(g.clock, g.events[:0])) // not now: what comes next is older
 		}
 		for _, c := range g.contacts[:n] {
+			if c.ID >= 0 && c.ID < touchMaxDown {
+				g.down[c.ID] = c.Down
+			}
+			if c.T.After(g.clock) {
+				g.clock = c.T
+			}
 			if c.Began {
 				g.touched()
 			}
@@ -193,9 +203,20 @@ func (g *touchGUI) input(contacts touchContacts, now time.Time) {
 	}
 }
 
-// tick lets a hold come due.
+// tick lets a hold come due. The recogniser's time must not run ahead of the
+// contacts, which are stamped by the kernel and may come late: it would take
+// a tap's landing and end for one instant, and drop it. So the contacts that
+// wait go first, and with no finger down, when nothing can come due, the
+// recogniser is not told the time.
 // TRLC-LINKS: REQ-HD-019
-func (g *touchGUI) tick(now time.Time) {
+func (g *touchGUI) tick(contacts touchContacts, now time.Time) {
+	if contacts != nil {
+		g.input(contacts)
+	}
+	if g.down == [touchMaxDown]bool{} {
+		return
+	}
+	g.clock = now
 	g.gestures(g.fingers.Tick(now, g.events[:0]))
 }
 
@@ -216,7 +237,7 @@ func (g *touchGUI) step(frames touchFrames, now time.Time) {
 		g.mode, g.due = m, true
 		if m != coreui.ScreenOn {
 			g.scr.Blank()
-			g.gestures(g.fingers.Reset(now, g.events[:0]))
+			g.gestures(g.fingers.Reset(g.clock, g.events[:0]))
 		}
 		if m == coreui.ScreenOff {
 			g.setLight(false)

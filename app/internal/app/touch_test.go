@@ -150,8 +150,8 @@ func newLoop(facts touchui.Board, plane bool) *loop {
 // TRLC-LINKS: REQ-HD-018
 func (l *loop) pass(d time.Duration) {
 	for end := l.now.Add(d); ; l.now = l.now.Add(touchTick) {
-		l.g.input(l.in, l.now)
-		l.g.tick(l.now)
+		l.g.input(l.in)
+		l.g.tick(l.in, l.now)
 		l.g.step(l.frames, l.now)
 		if !l.now.Before(end) {
 			return
@@ -216,6 +216,51 @@ func TestTouchLoopTaps(t *testing.T) {
 	l.pass(100 * time.Millisecond)
 	if !l.scr.at.Drawer.Empty() {
 		t.Error("a tap across a reset")
+	}
+}
+
+// recorder is an actor that notes what it is given.
+type recorder struct {
+	touchActor
+	kinds []gesture.Kind
+}
+
+// TRLC-LINKS: REQ-HD-019
+func (r *recorder) Gesture(ev gesture.Event) { r.kinds = append(r.kinds, ev.Kind) }
+
+// A slow picture or a busy processor brings the contacts late, stamped before
+// the loop's last step. A tap is still a tap, after a reset too, and a finger
+// that rests still holds. (Found in the simulator on a loaded host: the
+// recogniser's time had run ahead, and every other tap was cancelled.)
+// TRLC-LINKS: REQ-HD-019
+func TestTouchLoopLateContacts(t *testing.T) {
+	for _, late := range []time.Duration{0, 5 * time.Millisecond, 100 * time.Millisecond, 300 * time.Millisecond, 700 * time.Millisecond} {
+		for _, reset := range []bool{false, true} {
+			l := newLoop(touchui.Board{}, true)
+			rec := &recorder{touchActor: l.g.act}
+			l.g.act = rec
+			at := centre(l.scr.at.Cells[0])
+			for range 3 {
+				l.pass(time.Second)
+				l.in.reset = reset
+				say := func(down, began bool, ago time.Duration) {
+					l.in.q = append(l.in.q, gesture.Contact{At: at, Down: down, Began: began, T: l.now.Add(-ago)})
+				}
+				say(true, true, late+80*time.Millisecond)
+				say(false, false, late)
+				l.pass(50 * time.Millisecond)
+			}
+			tap := []gesture.Kind{gesture.Press, gesture.Tap}
+			if want := slices.Concat(tap, tap, tap); !slices.Equal(rec.kinds, want) {
+				t.Errorf("%v late, reset %v: %v, want %v", late, reset, rec.kinds, want)
+			}
+			rec.kinds = nil
+			l.contact(at.X, at.Y, true, true)
+			l.pass(gesture.HoldAfter + 2*touchTick)
+			if want := []gesture.Kind{gesture.Press, gesture.Hold}; !slices.Equal(rec.kinds, want) {
+				t.Errorf("%v late, reset %v: at rest %v, want %v", late, reset, rec.kinds, want)
+			}
+		}
 	}
 }
 
@@ -315,8 +360,8 @@ func TestTouchLoopAllocatesNothing(t *testing.T) {
 			f.Seq++
 			rest[0].T, l.in.q = l.now, rest
 			l.now = l.now.Add(touchPicture)
-			l.g.input(l.in, l.now)
-			l.g.tick(l.now)
+			l.g.input(l.in)
+			l.g.tick(l.in, l.now)
 			l.g.step(l.frames, l.now)
 		}); n != 0 {
 			t.Errorf("%s: %v allocations a picture", name, n)
