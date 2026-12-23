@@ -100,7 +100,8 @@ make sim-test REUSE=1               # re-check the last runs without running the
 The simulator caps a run at five minutes and other runs share it: simlab queues for it, starts the
 next run when one ends (the simulated p12 and the generator settings carry over) and shows the time
 left. `SIMLAB_ARGS="-attach NAME"` follows a run started elsewhere (e.g. `sim/run.sh -n NAME`)
-instead; `./build/simlab -h` lists the flags. `make sim-test AREA=lab` is its smoke test.
+instead; `SIMLAB_ARGS=-touch` starts the app with the touch layout, which ships switched off;
+`./build/simlab -h` lists the flags. `make sim-test AREA=lab` is its smoke test.
 
 #### End-to-end suites (simlab-e2e)
 

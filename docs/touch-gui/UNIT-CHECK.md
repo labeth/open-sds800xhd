@@ -1,6 +1,8 @@
 # Unit check for the touch interface
 
-A small program, `hdcheck`, that you run once on your SDS800X HD. It answers the open questions of DESIGN.md section 13 (U1 to U10) and checks the zoom split. It has run only in the simulator, never on a scope.
+**For whoever has an SDS800X HD and wants to.** The people who build this firmware have none. No check is planned and nothing waits for one: the touch layout is proven in the simulator only, is off by default, and does without everything this check could allow. A result is welcome; it is the only thing that can change that.
+
+A small program, `hdcheck`, that you run once on your scope. It answers the open questions of DESIGN.md section 13 (U1 to U10) and checks the zoom split. It has run only in the simulator, never on a scope.
 
 **Time:** about 30 minutes with you at the scope; ten of them are waiting (U8). `-auto` takes a few minutes and asks nothing, but skips the touch and text checks.
 
@@ -61,7 +63,7 @@ Not part of `hdcheck`. The interface offers every type, and most of them have on
 | Pulse width: longer than 100 µs; then shorter than 100 µs | triggers; then does not |
 | Interval, its limit set on the web page: longer than 100 µs; then shorter | triggers; then does not |
 | Slope, Window, Runt, Nth edge, Dropout | note whether it triggers and where the T stands |
-| Pattern, Qualified, Delay | the normal interface refuses them until a channel is given ("Not taken"); the touch layout gives one. Note what happens |
+| Pattern, Qualified, Delay | the scope fills in the channel that the trigger watched, high, or another channel as the qualifier. Note whether it triggers |
 | Setup/hold, Video, I²C, SPI, UART, CAN, LIN | choosing them must not stop or hang the scope. A signal is needed for more |
 
 After each type go back to Edge: it must trigger again. Write down the type, "triggers", "does not" or "refused", and photograph what is odd.

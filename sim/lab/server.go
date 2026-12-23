@@ -51,6 +51,7 @@ type shot struct {
 
 type inputCmd struct {
 	cmds []string
+	hold time.Duration // how long each keeps a finger or a key down
 	done chan error
 }
 
@@ -79,7 +80,7 @@ func (s *Server) Serve(ctx context.Context) {
 				}
 				// the next record after the key is released, so the driver
 				// has its reader back (spec 08 §3.1)
-				time.Sleep(time.Duration(s.HoldMs)*time.Millisecond + s.inputGap)
+				time.Sleep(in.hold + s.inputGap)
 			}
 			in.done <- err
 		}
@@ -148,10 +149,15 @@ func decode(r *http.Request, v any) error {
 
 // queue runs device-model input commands in order and waits for them.
 func (s *Server) queue(ctx context.Context, cmds []string) error {
+	return s.queueFor(ctx, cmds, time.Duration(s.HoldMs)*time.Millisecond)
+}
+
+// queueFor queues commands that each hold for a given time.
+func (s *Server) queueFor(ctx context.Context, cmds []string, hold time.Duration) error {
 	if s.run.ctlPath() == "" {
 		return errNoSim
 	}
-	in := inputCmd{cmds: cmds, done: make(chan error, 1)}
+	in := inputCmd{cmds: cmds, hold: hold, done: make(chan error, 1)}
 	select {
 	case s.input <- in:
 	default:
@@ -322,19 +328,52 @@ func (s *Server) hKnob(w http.ResponseWriter, r *http.Request) {
 	reply(w, err, nil)
 }
 
+// A finger's shortest and longest stay, and the time between two reports of a
+// moving one.
+const (
+	touchMaxMs  = 5000
+	touchStepMs = 20
+)
+
+// hTouch puts a finger at x, y for ms, or moves up to two fingers along paths
+// (x0, y0, x1, y1) in ms: a drag, a pinch.
 func (s *Server) hTouch(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		X, Y int
+		X, Y  int
+		Ms    int      `json:"ms"`
+		Paths [][4]int `json:"paths"`
 	}
 	if err := decode(r, &req); err != nil {
 		reply(w, err, nil)
 		return
 	}
-	if req.X < 0 || req.X >= 1024 || req.Y < 0 || req.Y >= 600 {
-		reply(w, fmt.Errorf("touch (%d, %d) is off the 1024×600 screen", req.X, req.Y), nil)
+	at := append([][4]int{}, req.Paths...)
+	if len(at) == 0 {
+		at = [][4]int{{req.X, req.Y, req.X, req.Y}}
+	}
+	if len(at) > 2 {
+		reply(w, fmt.Errorf("%d fingers: want one or two", len(at)), nil)
 		return
 	}
-	reply(w, s.queue(r.Context(), []string{fmt.Sprintf("touch %d %d %d", req.X, req.Y, s.HoldMs)}), nil)
+	for _, p := range at {
+		for i := 0; i < len(p); i += 2 {
+			if x, y := p[i], p[i+1]; x < 0 || x >= 1024 || y < 0 || y >= 600 {
+				reply(w, fmt.Errorf("touch (%d, %d) is off the 1024×600 screen", x, y), nil)
+				return
+			}
+		}
+	}
+	ms := min(max(req.Ms, s.HoldMs), touchMaxMs)
+	cmd := fmt.Sprintf("touch %d %d %d", req.X, req.Y, ms)
+	if len(req.Paths) > 0 {
+		steps := max(ms/touchStepMs, 2)
+		cmd = fmt.Sprintf("touchpath %d %d", steps, touchStepMs)
+		for _, p := range at {
+			cmd += fmt.Sprintf(" %d,%d,%d,%d", p[0], p[1], p[2], p[3])
+		}
+		ms = (steps + 1) * touchStepMs
+	}
+	reply(w, s.queueFor(r.Context(), []string{cmd}, time.Duration(ms)*time.Millisecond), nil)
 }
 
 // specChars are the characters a generator spec may hold: it travels in

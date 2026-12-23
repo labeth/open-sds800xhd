@@ -177,19 +177,54 @@ function wireScreen() {
     $('#screenmsg').hidden = false;
     nextScreen(1500);
   });
-  img.addEventListener('click', async (e) => {
-    if (!screenUp) return;
+  // a finger: down, along and up again; the way it went is sent as one
+  // stroke when it lifts, in the time it took
+  const at = (e) => {
     const r = img.getBoundingClientRect();
-    const x = Math.round((e.clientX - r.left) / r.width * 1024);
-    const y = Math.round((e.clientY - r.top) / r.height * 600);
+    const put = (v, n) => Math.min(n - 1, Math.max(0, Math.round(v * n)));
+    return [put((e.clientX - r.left) / r.width, 1024), put((e.clientY - r.top) / r.height, 600)];
+  };
+  const touch = async (body) => {
+    const res = await api('/api/touch', body);
+    if (!res.ok) flash(`touch: ${res.err}`, true);
+  };
+  let down = null;
+  img.addEventListener('pointerdown', (e) => {
+    if (!screenUp || e.button !== 0) return;
+    img.setPointerCapture(e.pointerId);
+    down = { at: at(e), t: performance.now() };
+    const r = img.getBoundingClientRect();
     const rip = h('div', { class: 'ripple' });
     rip.style.left = `${e.clientX - r.left}px`;
     rip.style.top = `${e.clientY - r.top}px`;
     img.parentElement.append(rip);
     setTimeout(() => rip.remove(), 500);
-    const res = await api('/api/touch', { x: Math.min(1023, Math.max(0, x)), y: Math.min(599, Math.max(0, y)) });
-    if (!res.ok) flash(`touch: ${res.err}`, true);
   });
+  img.addEventListener('pointercancel', () => { down = null; });
+  img.addEventListener('pointerup', (e) => {
+    if (!down) return;
+    const [x0, y0] = down.at, [x1, y1] = at(e);
+    const ms = Math.round(performance.now() - down.t);
+    down = null;
+    if (Math.hypot(x1 - x0, y1 - y0) < 8) touch({ x: x0, y: y0, ms });
+    else touch({ paths: [[x0, y0, x1, y1]], ms });
+  });
+  // the wheel is two fingers about the pointer: up spreads them, down closes
+  // them; with Shift they lie one over the other
+  let pinching = false;
+  img.addEventListener('wheel', async (e) => {
+    e.preventDefault();
+    if (!screenUp || pinching) return;
+    pinching = true;
+    const [x, y] = at(e);
+    const up = (e.deltaY || e.deltaX) < 0, tall = e.shiftKey;
+    const [p, n] = tall ? [y, 600] : [x, 1024];
+    const far = Math.min(100, p, n - 1 - p), near = far / 2;
+    const [a, b] = (up ? [near, far] : [far, near]).map(Math.round);
+    const finger = (s) => (tall ? [x, y + s * a, x, y + s * b] : [x + s * a, y, x + s * b, y]);
+    await touch({ paths: [finger(-1), finger(1)], ms: 240 });
+    pinching = false;
+  }, { passive: false });
   $('#screensrc').addEventListener('change', (e) => { screenSrc = e.target.value; });
   nextScreen(0);
 }

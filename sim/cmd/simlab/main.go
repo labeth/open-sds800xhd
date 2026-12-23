@@ -5,7 +5,7 @@
 //
 // Usage (from the repository root, after make app; make simlab does both):
 //
-//	simlab [-addr 127.0.0.1:8090] [-secs 300] [-name simlab] [-attach RUN]
+//	simlab [-addr 127.0.0.1:8090] [-secs 300] [-name simlab] [-attach RUN] [-touch]
 package main
 
 import (
@@ -38,6 +38,7 @@ func main() {
 	attach := flag.String("attach", "", "attach to a running run by name or directory instead of starting one (e.g. one sim/run.sh started)")
 	sigs := flag.String("signals", defaultSignals, "inputs of the first run: Cn=kind,freq,vpp,offset[,key=value...];…")
 	noRestart := flag.Bool("no-restart", false, "do not start a new run when one ends (use the page's Restart)")
+	touch := flag.Bool("touch", false, "start the app with the touch layout switched on (OPEN_DSO_TOUCH_GUI=1; it ships off)")
 	root := flag.String("root", ".", "the open-sds800xhd repository (build/app, ota/boot/extra.sh, sim/guest-boot.sh)")
 	flag.Parse()
 
@@ -74,9 +75,13 @@ func main() {
 		if _, err := os.Stat(app); err != nil {
 			log.Fatalf("simlab: %v (run make app, or make simlab)", err)
 		}
+		boot := "guest-boot.sh"
+		if *touch {
+			boot = "guest-boot-touch.sh"
+		}
 		spec := harness.Spec{
 			Name: *name, Secs: *secs, Ports: true, Keep: true,
-			App: app, Hook: filepath.Join(r, "ota", "boot", "extra.sh"), GuestBoot: filepath.Join(r, "sim", "guest-boot.sh"),
+			App: app, Hook: filepath.Join(r, "ota", "boot", "extra.sh"), GuestBoot: filepath.Join(r, "sim", boot),
 		}
 		go func() { defer close(done); run.Loop(ctx, spec, !*noRestart) }()
 	}
