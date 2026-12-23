@@ -327,6 +327,7 @@ func uiChannelsPastTwo(u *uiRig) {
 func uiTwelveBitAnalysis(u *uiRig) {
 	h := u.h
 	_, _ = scpiQuery(u.ctx, ":TIM:SCAL 1E-6")
+	_, _ = scpiQuery(u.ctx, "C3:VDIV 5E-1") // the knob left it where the square is cut
 	reply, ok := u.scpiUntil(":MEAS:SIMP:SOUR C3;:MEAS:SIMP:VAL? FREQ;:MEAS:SIMP:VAL? PKPK", func(r string) bool {
 		f := strings.Split(r, ";")
 		return len(f) == 2 && near(f[0], 2e6, 0.02) && near(f[1], 1, 0.1)

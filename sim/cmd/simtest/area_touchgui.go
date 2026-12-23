@@ -107,8 +107,8 @@ var touchGUISteps = []touchGUIStep{
 	}, []int{1}, false, 1024, "", 0},
 	{"focus-left", tapping(871, 25), []int{0}, true, 1019, "", 0},
 	// Two fingers part along the time axis: the time/div gets finer.
-	{"pinch", func(u *uiRig) { u.touchpath(10, [4]int{480, 300, 350, 300}, [4]int{540, 300, 670, 300}) }, nil, true, 1019, "TDIV?", 0},
-	{"pinch-undone", tapping(994, 25), nil, true, 1019, "", 0},
+	{"pinch", func(u *uiRig) { u.touchpath(10, [4]int{480, 300, 350, 300}, [4]int{540, 300, 670, 300}) }, nil, true, 1019, "TDIV?", 50e-9},
+	{"pinch-undone", tapping(994, 25), nil, true, 1019, "TDIV?", 200e-9},
 	{"locked", func(u *uiRig) { // Tools stay closed
 		pressing(keyTouch)(u)
 		tapping(976, 565)(u)
@@ -143,8 +143,8 @@ func touchGUIHost(ctx context.Context, dir string) {
 		u.look(s.name, s.plane, s.left)
 		if s.ask != "" {
 			got, ok := u.scpiUntil(s.ask, func(r string) bool {
-				v, err := strconv.ParseFloat(strings.TrimSpace(strings.TrimRight(r, "V")), 64)
-				return err == nil && math.Abs(v-s.want) < .03
+				v, err := strconv.ParseFloat(strings.TrimSpace(strings.TrimRight(strings.TrimSpace(r), "VS")), 64)
+				return err == nil && math.Abs(v-s.want) <= .03*math.Abs(s.want)
 			})
 			u.h.check(s.name+"-set", ok, "%s %s, want %g", s.ask, got, s.want)
 		}

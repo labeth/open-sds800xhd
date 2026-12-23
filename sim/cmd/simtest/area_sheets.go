@@ -448,18 +448,6 @@ func (sw *sheetSweep) putBack(id string) string {
 	return strings.Join(out, ", ")
 }
 
-// numberDir is the step that changes a number row: up, or down at its top.
-func numberDir(r uimodel.RowModel) int {
-	v, _ := r.Value.(float64)
-	if n := len(r.Ladder); n > 0 && v >= r.Ladder[n-1]*(1-1e-9) {
-		return -1
-	}
-	if r.Max != nil && v >= *r.Max {
-		return -1
-	}
-	return 1
-}
-
 // primaryAction is the action the sweep runs on r: the first in use, else
 // the first.
 func primaryAction(r uimodel.RowModel) int {
@@ -484,14 +472,6 @@ func undoAction(r uimodel.RowModel, ran string) int {
 	}
 	return -1
 }
-
-// The match editor's places (render/render_match.go on 1024×600 under the
-// touch layout): the hex keyboard's 6×3 keys and the bar's choices.
-const (
-	mGridY0 = 80
-	mKeyH   = 56
-	mCols   = 6
-)
 
 // action runs a row's action through the web.
 func (sw *sheetSweep) action(row, act string) uimodel.SetResult {
