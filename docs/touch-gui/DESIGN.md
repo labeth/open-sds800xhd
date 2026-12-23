@@ -644,24 +644,24 @@ The highest ids on 2026-12-22 were REQ-DSO-324 (apart from a few from 1000 up) a
 
 | Id | Text |
 |---|---|
-| REQ-DSO-325 | On a scope with a touch screen and no F-keys the instrument shall show a head, a plot, a dock and at most one drawer at the right edge, each at the place given by one layout function. *Replaces REQ-DSO-299.* |
-| REQ-DSO-326 | An open drawer shall not cover the plot. The ten time divisions shall be shown beside it; where the scope can do that neither by hardware nor by software fast enough, eight shall be shown and the cut marked. |
-| REQ-DSO-327 | The instrument shall show one value for one thing: rules T2 to T10 of the touch design. |
-| REQ-DSO-328 | The memory strip's window shall be the part of the record that the plot shows, in every state. |
-| REQ-DSO-329 | A gesture on the plot shall change a setting only if it is a drag of at least 13 px that starts on a grip or on the selected trace, or a gesture with two fingers. Any other single contact shall change no setting. |
-| REQ-DSO-330 | Three or more contacts shall cancel the gesture under way and restore the value that it changed. |
-| REQ-DSO-331 | Every change of a setting by touch, knob or key shall be one named step that can be undone and redone. |
-| REQ-DSO-332 | Every value that a knob turns now shall carry that knob's mark. |
-| REQ-DSO-333 | Every skin of the touch layout shall meet the contrast and colour distance floors of the touch design. |
-| REQ-DSO-334 | The size and place of a reading shall not depend on its value. |
-| REQ-DSO-335 | Text and marks on the plot shall have no filled backing. |
-| REQ-DSO-336 | Every function of the settings sheets shall have a place in the touch layout. |
-| REQ-DSO-337 | A chosen packet, its bytes and its trace shall be one selection, from which a trigger can be set that names what it matches. |
-| REQ-DSO-338 | The measurement table shall have no limit on rows, and adding a measurement shall keep the table in sight. |
-| REQ-DSO-339 | The core shall decode a stream in pieces of at most 8,192 edges, report itself alive between pieces, and mark what it had to leave out. |
-| REQ-DSO-340 | A steady touch picture shall allocate at most once per frame; layout, hit test and gesture recognition shall not allocate. |
-| REQ-DSO-341 | A notice shall stand in the head's notice place and end as the touch design states. |
-| REQ-DSO-342 | The web view of a touch scope shall offer the same drawers, names and values as its screen. |
+| REQ-DSO-401 | On a scope with a touch screen and no F-keys the instrument shall show a head, a plot, a dock and at most one drawer at the right edge, each at the place given by one layout function. *Replaces REQ-DSO-299.* |
+| REQ-DSO-402 | An open drawer shall not cover the plot. The ten time divisions shall be shown beside it; where the scope can do that neither by hardware nor by software fast enough, eight shall be shown and the cut marked. |
+| REQ-DSO-403 | The instrument shall show one value for one thing: rules T2 to T10 of the touch design. |
+| REQ-DSO-404 | The memory strip's window shall be the part of the record that the plot shows, in every state. |
+| REQ-DSO-405 | A gesture on the plot shall change a setting only if it is a drag of at least 13 px that starts on a grip or on the selected trace, or a gesture with two fingers. Any other single contact shall change no setting. |
+| REQ-DSO-406 | Three or more contacts shall cancel the gesture under way and restore the value that it changed. |
+| REQ-DSO-407 | Every change of a setting by touch, knob or key shall be one named step that can be undone and redone. |
+| REQ-DSO-408 | Every value that a knob turns now shall carry that knob's mark. |
+| REQ-DSO-409 | Every skin of the touch layout shall meet the contrast and colour distance floors of the touch design. |
+| REQ-DSO-410 | The size and place of a reading shall not depend on its value. |
+| REQ-DSO-411 | Text and marks on the plot shall have no filled backing. |
+| REQ-DSO-412 | Every function of the settings sheets shall have a place in the touch layout. |
+| REQ-DSO-413 | A chosen packet, its bytes and its trace shall be one selection, from which a trigger can be set that names what it matches. |
+| REQ-DSO-414 | The measurement table shall have no limit on rows, and adding a measurement shall keep the table in sight. |
+| REQ-DSO-415 | The core shall decode a stream in pieces of at most 8,192 edges, report itself alive between pieces, and mark what it had to leave out. |
+| REQ-DSO-416 | A steady touch picture shall allocate at most once per frame; layout, hit test and gesture recognition shall not allocate. |
+| REQ-DSO-417 | A notice shall stand in the head's notice place and end as the touch design states. |
+| REQ-DSO-418 | The web view of a touch scope shall offer the same drawers, names and values as its screen. |
 | REQ-HD-017 | The scope shall be able to draw its ten time divisions in 804 columns, and return to 1000. |
 | REQ-HD-018 | The waveform plane and our own picture shall change their layout in the same displayed frame, or the plane shall be blanked until they agree. |
 | REQ-HD-019 | Every touch contact shall reach the core with its number, place and time, and its end shall never be lost. |
@@ -715,11 +715,11 @@ Paths are in `open-dso-core`, unless they start with `hd:` (`open-sds800xhd`).
 
 **6. Touch colours.** Give `tokens.json` a separate `touch` section per skin that is laid over the skin only when `Layout.HD` is set, so that small scopes keep their colours. Add the tokens of section 11. Find values for all 40 skins. *Tests:* every floor of section 11 in every skin; the small scopes' generated colours unchanged. Start from `hdproto_colours_test.go`.
 
-**7. Frame, head, dock, plot furniture.** *Tests:* goldens in all skins of section 11 and all typefaces; T1, T5, T7, T11; size of a reading for the values 0, −385.4 mV, 99.99 kHz, "– Hz" and clipped (REQ-DSO-334); lost trace pixels (section 6); at most one allocation per steady frame, following `TestAFrameLeavesNoGarbage`; targets at least 47 px and free of overlap.
+**7. Frame, head, dock, plot furniture.** *Tests:* goldens in all skins of section 11 and all typefaces; T1, T5, T7, T11; size of a reading for the values 0, −385.4 mV, 99.99 kHz, "– Hz" and clipped (REQ-DSO-410); lost trace pixels (section 6); at most one allocation per steady frame, following `TestAFrameLeavesNoGarbage`; targets at least 47 px and free of overlap.
 
 **8. Drawer drawing.** Draws any `touchui.Drawer`. *Tests:* one golden per `ControlKind` in all its states; every text fits in every typeface; targets as in 7.
 
-**9. View model.** Builds `touchui.View` from the panel's rows. *Tests:* walk of `model_rows.go` (REQ-DSO-336); the knob table of section 8; T2, T3, T4, T9, T10; the fixed order of rows; the words of section 10.
+**9. View model.** Builds `touchui.View` from the panel's rows. *Tests:* walk of `model_rows.go` (REQ-DSO-412); the knob table of section 8; T2, T3, T4, T9, T10; the fixed order of rows; the words of section 10.
 
 **10. Controller.** Turns events into settings. The last value of a drag is always sent; between, no more than the scope can take. *Tests:* each row of the gesture table; a slow fake board still ends on the last value; the picture follows a drag in the next frame; every change makes one step; notices end as section 7 says.
 
@@ -749,14 +749,14 @@ All six can start at once from branch `hd-touch` of both repositories. No two ow
 
 | Slice | Owns | Links | Deferral lines it removes |
 |---|---|---|---|
-| **3** Layout | `uimodel/touchui/layout.go`, `layout_test.go` | REQ-DSO-323, -325, -326, -334, -340 | none |
-| **4** Gestures | `uimodel/gesture/recogniser.go`, `recogniser_test.go`, `recogniser_fuzz_test.go` | REQ-DSO-329, -330, -340 | none |
-| **5** Undo | `uimodel/history/list.go`, `list_test.go` | REQ-DSO-331 | none |
-| **6** Colours | `design/tokens.json`, `design/gen_tokens.go`, `design/touch.go`, `design/touch_gen.go`, `design/floors_test.go` | REQ-DSO-322, -333 | the two lines of REQ-DSO-333 in `model/assurance.yml`, and its name in the text above them |
-| **9** View model | `uimodel/panel/hd_view.go`, `hd_drawers.go`, `hd_values.go` and their tests `hd_*_test.go` | REQ-DSO-325, -327, -328, -332, -336, -340, -341 | none |
+| **3** Layout | `uimodel/touchui/layout.go`, `layout_test.go` | REQ-DSO-323, -401, -402, -410, -416 | none |
+| **4** Gestures | `uimodel/gesture/recogniser.go`, `recogniser_test.go`, `recogniser_fuzz_test.go` | REQ-DSO-405, -406, -416 | none |
+| **5** Undo | `uimodel/history/list.go`, `list_test.go` | REQ-DSO-407 | none |
+| **6** Colours | `design/tokens.json`, `design/gen_tokens.go`, `design/touch.go`, `design/touch_gen.go`, `design/floors_test.go` | REQ-DSO-322, -409 | the two lines of REQ-DSO-409 in `model/assurance.yml`, and its name in the text above them |
+| **9** View model | `uimodel/panel/hd_view.go`, `hd_drawers.go`, `hd_values.go` and their tests `hd_*_test.go` | REQ-DSO-401, -403, -404, -408, -412, -416, -417 | none |
 | **R** Reduced readout | core `hal/readout.go`, `hal/profile.go`, `hal/conformance/clauses.go`, `hal/simboard/readout.go`, `engine/halcycle.go`, `engine/halstopped.go`, `engine/haldetail.go`, new `engine/halreduced_test.go`; 800 `app/internal/acq/readout.go`, `acq/dma.go`, `app/internal/scopeboard/readout.go`, `scopeboard/openpl.go` and tests, `app/internal/boardtest/readout_test.go`, `app/cmd/hdcheck/` | REQ-DSO-010, -1003, REQ-HD-005, REQ-HD-020 | none |
 
-REQ-DSO-335 stays deferred until slice 7, -337 and -338 until 12, -342 until 14, REQ-HD-017 to -019 until 11. The `View` types that serve them do not link them, so that a passing check does not hide the missing work.
+REQ-DSO-411 stays deferred until slice 7, -413 and -414 until 12, -418 until 14, REQ-HD-017 to -019 until 11. The `View` types that serve them do not link them, so that a passing check does not hide the missing work.
 
 #### Slice 3, layout
 
@@ -824,7 +824,7 @@ Fuzz: any track, with lost ends and equal times, comes to rest; every start has 
 - **Gives** `type HDState struct`, what the controller of slice 10 keeps of the touch layout (board facts, open drawer and page, what Adjust turns, divider, Focus, zoom, the notice, the `history.History`), and `func (c *Controller) HDView(v *touchui.View, u *HDState)`, which resets and fills `v`. Nothing calls it yet but tests.
 - **Consumes** the rows of `model_rows.go`, the state read by `snapLent`, `wsview.WS.Workspace`, `design.Skins[i].OwnTraces()` for `State.OwnColours`, `history.History` (tests use a small fake).
 - **Rules.** Every id in `Value.ID` and `Control.Row` is the row's own. `State.On`, `State.Extra` and `View.Seq` are set in one place each. Sections 4 (fixed order), 5 (T2 to T5, T7, T9, T10), 7, 8 (knob table) and 10 (words). The strip's miniature and its window come from the record that is drawn. Where a needed text or number exists in the panel already, use it; do not compute it a second way.
-- **Tests.** The walk over `model_rows.go` that fails on a row without a place (REQ-DSO-336); the knob table of section 8 for every workspace; T2, T3, T4, T5, T7, T9, T10; the order of rows for every trigger type and protocol; the words not allowed by section 10; zero allocations for the second view of an unchanged state, or the number reached and why.
+- **Tests.** The walk over `model_rows.go` that fails on a row without a place (REQ-DSO-412); the knob table of section 8 for every workspace; T2, T3, T4, T5, T7, T9, T10; the order of rows for every trigger type and protocol; the words not allowed by section 10; zero allocations for the second view of an unchanged state, or the number reached and why.
 - **Not:** `panel.go`, `panel_dispatch.go`, `ws_view.go`, `touch.go`, any existing file of the panel; acting on events (slice 10).
 
 #### Slice R, reduced readout
@@ -1033,7 +1033,7 @@ Then:
 
 Not covered: two contacts that land together and both slide, for example a sleeve. The notice, Undo and "Lock touch" remain for that. U8 has to show whether it is enough.
 
-It is in REQ-DSO-329, in `uimodel/gesture/types.go` and in slice 4's named test cases.
+It is in REQ-DSO-405, in `uimodel/gesture/types.go` and in slice 4's named test cases.
 
 ### D3. The skin never moves anything
 
