@@ -3,13 +3,10 @@ package scopeboard
 import (
 	"context"
 	"fmt"
-	"math"
-	"slices"
 
 	"github.com/labeth/open-dso-core/hal"
 	"github.com/labeth/open-dso-core/sample"
 	"github.com/labeth/open-sds800xhd/app/internal/acq"
-	"github.com/labeth/open-sds800xhd/app/internal/openpl"
 	"github.com/labeth/open-sds800xhd/app/internal/timebase"
 )
 
@@ -21,49 +18,6 @@ const (
 	maxWindows = 16
 	maxPoints  = 200_000_000 // the longest screen record (spec 04 §8.1)
 )
-
-// The reduced readout: how much of a record a picture is given. They are
-// starting values: hdcheck's U10 measures what a read costs on the unit.
-const (
-	// screenRaw is the samples a channel up to which the live picture is read
-	// as samples.
-	screenRaw = 100_000
-	// screenBuckets is the buckets a longer one is reduced to: four a column
-	// of the plot.
-	screenBuckets = 4000
-	// wholeMost is the samples a channel of the longest record a stopped
-	// scope holds as samples (hal.RawAccess.WholeMost); of a longer one it
-	// holds the extremes, and reads samples where they are looked at.
-	wholeMost = 1_000_000
-)
-
-var _ hal.ScreenReader = (*readoutFacet)(nil)
-
-// ScreenWindow implements hal.ScreenReader. The board plans every record as
-// the screen (timebase S samples, on the open image the record's words) with
-// the trigger placed by the committed delay, so the screen's window is the
-// whole record, whatever PosFrac says, and there is no room before it for
-// PreRoom. It comes as samples up to screenRaw of them, as extremes in
-// screenBuckets buckets above with an envelope asked for; a Record window as
-// samples up to wholeMost.
-// TRLC-LINKS: REQ-HD-005
-func (r *readoutFacet) ScreenWindow(q hal.ScreenRequest) (hal.Window, error) {
-	b := (*Board)(r)
-	if b.eng == nil || !b.stored || (b.state != hal.Ready && b.state != hal.Idle) {
-		return hal.Window{}, hal.Refuse("readout", "no stored record: arm and wait for one first")
-	}
-	w := hal.Window{Role: hal.Main, StartSample: int64(math.Ceil(-b.triggerSample())), Span: int64(b.eng.Timebase().S)}
-	if b.open != nil {
-		w.StartSample, w.Span = int64(-b.open.rec.Pre), int64(b.open.rec.Words())
-	}
-	if b.open != nil && !b.open.pl.Has(openpl.CapReducer) {
-		return w, nil // an image without the readout's reductions delivers words alone
-	}
-	if q.Record && w.Span > wholeMost || !q.Record && q.Envelope && w.Span > screenRaw {
-		w.Points, w.Want = screenBuckets, sample.PeakPairs
-	}
-	return w, nil
-}
 
 // Read reads windows of the stored record (one or several segments of a
 // sequence) with the readout of spec 03 §4.3. Each window is one channel;
@@ -103,8 +57,7 @@ func (r *readoutFacet) Read(ctx context.Context, req hal.ReadRequest, dst []*sam
 	if want := len(req.Windows) * (segs[1] - segs[0]); len(dst) != want {
 		return fmt.Errorf("readout: %d frames for %d windows × segments", len(dst), want)
 	}
-	b.plans = slices.Grow(b.plans[:0], len(req.Windows))[:len(req.Windows)]
-	plans := b.plans
+	plans := b.planStore(len(req.Windows))
 	for i, w := range req.Windows {
 		p, err := b.planWindow(w)
 		if err != nil {
@@ -147,8 +100,8 @@ type windowPlan struct {
 	ch    int
 	k, n  int  // screen samples
 	piece bool // uncompressed piece read
-	// reduce is the buckets the window is reduced to while it is moved; 0:
-	// it is read as it is.
+	// reduce is the buckets the window is reduced to while it is moved
+	// (reduced.go); 0: it is read as it is.
 	reduce int
 }
 
@@ -170,8 +123,8 @@ func (b *Board) planWindow(w hal.Window) (windowPlan, error) {
 			return windowPlan{}, hal.Refuse("readout window", fmt.Sprintf("the record holds peak-detect max/min pairs, not %v samples", w.Want))
 		}
 	case sample.PeakPairs:
-		if !peak && w.Points <= 0 {
-			return windowPlan{}, hal.Refuse("readout window", "the record holds plain samples (peak detect is off or has no effect at this rate, spec 04 §5.2): ask for points to reduce them to pairs")
+		if !peak && (!b.reduced || w.Points <= 0) {
+			return windowPlan{}, hal.Refuse("readout window", "the record holds plain samples: peak detect is off or has no effect at this rate (spec 04 §5.2)")
 		}
 	default:
 		return windowPlan{}, hal.Refuse("readout window", fmt.Sprintf("this board delivers raw samples or peak pairs, not %v", w.Want))
@@ -188,7 +141,7 @@ func (b *Board) planWindow(w hal.Window) (windowPlan, error) {
 			"samples %d…%d from the trigger lie outside the screen record (%d samples)", w.StartSample, w.StartSample+w.Span, S))
 	}
 	p := windowPlan{w: w, ch: ch, k: k, n: n}
-	if w.Points > 0 && (peak || w.Want == sample.PeakPairs) {
+	if b.reduced && w.Points > 0 && (peak || w.Want == sample.PeakPairs) {
 		p.reduce = w.Points
 		return p, nil
 	}
@@ -216,6 +169,9 @@ func (b *Board) planWindow(w hal.Window) (windowPlan, error) {
 }
 
 func (b *Board) readWindow(sel acq.Selection, p windowPlan, f *sample.Frame, yield func()) error {
+	if p.reduce > 0 {
+		return b.readReduced(sel, p, f, yield)
+	}
 	h := b.eng.Timebase()
 	var buf []uint16
 	var tr *sample.Trace
@@ -224,19 +180,13 @@ func (b *Board) readWindow(sel acq.Selection, p windowPlan, f *sample.Frame, yie
 		tr = &traces[:1][0]
 		buf = tr.Codes16
 	}
-	var win acq.Window
-	var err error
-	if p.reduce > 0 {
-		win, err = b.eng.ReadExtremes(sel, p.ch, p.k, p.n, acq.Reduction{Points: p.reduce, Pairs: peakActive(h)}, buf, yield)
-	} else {
-		win, err = b.eng.ReadWindow(sel, p.ch, p.k, p.n, p.piece, buf, yield)
+	read := b.eng.ReadWindow
+	if b.reduced {
+		read = b.eng.ReadShort
 	}
+	win, err := read(sel, p.ch, p.k, p.n, p.piece, buf, yield)
 	if err != nil {
 		return err
-	}
-	if p.reduce > 0 && !peakActive(h) {
-		b.pairsFrame(p, win, f)
-		return nil
 	}
 	if peakActive(h) {
 		b.peakFrame(p, win, f, tr)
@@ -283,83 +233,89 @@ func (b *Board) readWindow(sel acq.Selection, p windowPlan, f *sample.Frame, yie
 	return nil
 }
 
-// pairsFrame fills f with a window of plain samples reduced to the extremes
-// of buckets: PeakPairs in the order in which the samples first reached
-// them.
-// TRLC-LINKS: REQ-HD-005
-func (b *Board) pairsFrame(p windowPlan, win acq.Window, f *sample.Frame) {
-	b.pairs(p, win, float64(win.Bucket)/2, f, sample.Trace{Codes16: win.Words})
-	f.Flags = sample.Ordered
-	f.WinPoints = int(math.Round(2 * float64(b.eng.Timebase().S) / float64(win.Bucket)))
-}
-
-// pairs fills f with the pairs in t's codes, unflagged, code record samples
-// a code: SampleS, TriggerAt and WinPoints count codes, half a pair each
-// (sample.PeakPairs).
-// TRLC-LINKS: REQ-HD-005
-func (b *Board) pairs(p windowPlan, win acq.Window, code float64, f *sample.Frame, t sample.Trace) {
-	h := b.eng.Timebase()
-	*f = sample.Frame{
-		Traces:    append(f.Traces[:0], sample.Trace{}),
-		Content:   sample.PeakPairs,
-		CaptureS:  1 / (h.R * 1e6),
-		AcqDecim:  1,
-		Depth:     h.D * h.Delta,
-		WinPoints: int(float64(int(h.S)) / code),
-		TriggerAt: win.TriggerAt / code,
-		TrigKind:  b.trigKind(),
-		Seq:       b.seq,
-		ContentID: uint64(b.epoch)<<32 | b.seq,
-		Status:    b.status,
-		Snapshot:  sample.Settings{TdivS: h.TimeDiv, DisplayedS: h.TimeDiv, Norm: true},
-	}
-	f.SampleS = f.CaptureS * code
-	sc := b.eng.Scale(p.ch)
-	t.Ch, t.Format, t.Valid, t.CodesPerDiv = p.ch, format12, len(t.Codes16), codesPerDiv
-	t.Scale = sample.Scale{PerCode: sc.PerCode, Zero: sc.Zero, OffsetV: sc.OffsetV}
-	f.Traces[0] = t
-}
-
 // peakFrame fills f with the max/min pairs of a peak-detect window. The
 // pair layout is the one spec 16 §5.3 gives the simulator: words 2j and
 // 2j + 1 of the record are the maximum and the minimum over record samples
 // 2j and 2j + 1. Spec 03 §5 leaves the PL's pair order UNVERIFIED; the
 // stated order is used as is, not repaired. The transfer starts at an even
 // record sample (its offset is in Δ units), so pairs start at even transfer
-// indices. Points below the pair count are met by buckets of whole pairs,
-// reduced while they are moved (acq.Reduction).
+// indices. Points below the pair count are met by buckets: the maximum of
+// the maxima and the minimum of the minima.
 // Peak windows are never PL-compressed (planWindow), so the transfer holds
 // every record word.
 func (b *Board) peakFrame(p windowPlan, win acq.Window, f *sample.Frame, tr *sample.Trace) {
+	h := b.eng.Timebase()
+	// Whole pairs from the even index at or before the window's first
+	// sample, as many as the window holds samples: a window starting on an
+	// odd sample starts one sample early (TriggerAt says where).
+	start := win.At &^ 1
+	end := min(len(win.Buf), start+len(win.Words)&^1)
 	var mx, mn []uint16
 	if tr != nil {
 		mx, mn = tr.Max16, tr.Min16
 	}
-	// Whole pairs from the even index at or before the window's first
-	// sample, as many as the window holds samples: a window starting on an
-	// odd sample starts one sample early (TriggerAt says where).
-	start, code := win.At&^1, 1.0
-	codes := win.Words
-	if win.Bucket > 0 {
-		code = float64(win.Bucket) / 2 // reduced from that index already
-	} else {
-		codes = win.Buf[start:min(len(win.Buf), start+len(win.Words)&^1)]
-		win.TriggerAt += float64(win.At - start)
+	mx, mn, bucket := reducePairs(win.Buf[start:end], p.w.Points, mx, mn)
+	n := len(mx)
+	// A pair spans 2·bucket record samples; SampleS, TriggerAt and
+	// WinPoints count codes, half a pair each (sample.PeakPairs).
+	factor := bucket
+	trig := (win.TriggerAt + float64(win.At-start)) / float64(factor)
+	*f = sample.Frame{
+		Traces:    append(f.Traces[:0], sample.Trace{}),
+		Content:   sample.PeakPairs,
+		CaptureS:  1 / (h.R * 1e6),
+		AcqDecim:  1,
+		Depth:     h.D * h.Delta,
+		WinPoints: int(h.S) / factor,
+		TriggerAt: trig,
+		TrigKind:  b.trigKind(),
+		Seq:       b.seq,
+		ContentID: uint64(b.epoch)<<32 | b.seq,
+		Status:    b.status,
+		Snapshot:  sample.Settings{TdivS: h.TimeDiv, DisplayedS: h.TimeDiv, Norm: true},
 	}
-	n := len(codes) / 2
-	codes, mx, mn = codes[:2*n], grow(mx, n), grow(mn, n)
+	f.SampleS = f.CaptureS * float64(factor)
+	sc := b.eng.Scale(p.ch)
 	// The core's PeakPairs content is each bucket's two extremes interleaved
 	// in the codes, (min, max) and unflagged: the PL does not record which
-	// came first. Max16 and Min16 hold them apart as the frame's display
-	// envelope.
+	// came first. The pairs are already copied out of the transfer buffer
+	// into mx and mn, so the buffer takes the interleaved codes. Max16 and
+	// Min16 stay as the frame's display envelope.
+	codes := win.Buf[:2*n]
 	for i := range n {
-		if win.Bucket == 0 {
-			codes[2*i], codes[2*i+1] = codes[2*i+1], codes[2*i]
-		}
-		mn[i], mx[i] = codes[2*i], codes[2*i+1]
+		codes[2*i], codes[2*i+1] = mn[i], mx[i]
 	}
-	b.pairs(p, win, code, f, sample.Trace{Codes16: codes, Max16: mx, Min16: mn})
 	f.Flags.Set(sample.Envelope, true)
+	f.Traces[0] = sample.Trace{
+		Ch: p.ch, Format: format12, Max16: mx, Min16: mn, Valid: 2 * n,
+		Codes16:     codes,
+		Scale:       sample.Scale{PerCode: sc.PerCode, Zero: sc.Zero, OffsetV: sc.OffsetV},
+		CodesPerDiv: codesPerDiv,
+	}
+}
+
+// reducePairs splits words into (maximum, minimum) pairs and, when there
+// are more pairs than points (> 0), reduces each bucket of pairs to the
+// maximum of its maxima and the minimum of its minima. mx and mn lend their
+// storage.
+func reducePairs(words []uint16, points int, mx, mn []uint16) (maxs, mins []uint16, bucket int) {
+	pairs := len(words) / 2
+	bucket = 1
+	if points > 0 && pairs > points {
+		bucket = (pairs + points - 1) / points
+	}
+	n := (pairs + bucket - 1) / bucket
+	mx, mn = grow(mx, n), grow(mn, n)
+	for j := range n {
+		lo := 2 * j * bucket
+		hi := min(2*pairs, lo+2*bucket)
+		a, z := words[lo], words[lo+1]
+		for i := lo + 2; i < hi; i += 2 {
+			a, z = max(a, words[i]), min(z, words[i+1])
+		}
+		mx[j], mn[j] = a, z
+	}
+	return mx, mn, bucket
 }
 
 // grow returns s with length n, reusing its storage when it is long enough.

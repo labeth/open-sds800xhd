@@ -354,7 +354,7 @@ func (b *Board) openWindow(w hal.Window, seg, pos int, f *sample.Frame) error {
 		if peak || w.Want == sample.PeakPairs {
 			mode = openpl.ReadMinMax
 		}
-		if peak {
+		if peak && b.reduced {
 			k += k & 1 // whole pairs of the record
 		}
 		if w.Want == sample.RawFullRate {
@@ -383,15 +383,13 @@ func (b *Board) openWindow(w hal.Window, seg, pos int, f *sample.Frame) error {
 	if r.Decim > 1 || k > 1 {
 		content = sample.RawDecimated
 	}
-	factor, flags := float64(k), sample.Ordered
+	factor := k
 	if mode == openpl.ReadMinMax || peak {
 		content = sample.PeakPairs
-		orderPairs(words, !peak)
-		if peak {
-			flags = 0 // the record's pairs do not say which came first
-		}
 		if mode == openpl.ReadMinMax {
-			factor /= 2 // two codes per bucket
+			factor = max(
+				// two codes per bucket
+				k/2, 1)
 		}
 	}
 	kind := sample.HardwareNode
@@ -401,12 +399,12 @@ func (b *Board) openWindow(w hal.Window, seg, pos int, f *sample.Frame) error {
 	*f = sample.Frame{
 		Traces:    append(f.Traces[:0], sample.Trace{}),
 		Content:   content,
-		Flags:     flags,
+		Flags:     sample.Ordered,
 		CaptureS:  captureS,
 		AcqDecim:  r.Decim,
 		Depth:     r.Words(),
-		WinPoints: int(math.Round(float64(o.winS) / factor)),
-		TriggerAt: (float64(-start) + tw) / factor,
+		WinPoints: o.winS / max(1, factor),
+		TriggerAt: (float64(-start) + tw) / float64(max(1, factor)),
 		TrigKind:  kind,
 		TrigNode:  o.trig.Node,
 		Seq:       b.seq,
@@ -414,7 +412,17 @@ func (b *Board) openWindow(w hal.Window, seg, pos int, f *sample.Frame) error {
 		Status:    b.status,
 		Snapshot:  sample.Settings{TdivS: b.eng.Timebase().TimeDiv, DisplayedS: b.eng.Timebase().TimeDiv, Norm: true},
 	}
-	f.SampleS = captureS * float64(r.Decim) * factor
+	f.SampleS = captureS * float64(r.Decim) * float64(max(1, factor))
+	if b.reduced && content == sample.PeakPairs {
+		code := float64(k)
+		if mode == openpl.ReadMinMax {
+			code /= 2 // two codes per bucket
+		}
+		placePairs(f, words, !peak)
+		f.WinPoints = int(math.Round(float64(o.winS) / code))
+		f.TriggerAt = (float64(-start) + tw) / code
+		f.SampleS = captureS * float64(r.Decim) * code
+	}
 	if o.segs > 1 {
 		f.Flags |= sample.Segmented
 	}
@@ -425,32 +433,6 @@ func (b *Board) openWindow(w hal.Window, seg, pos int, f *sample.Frame) error {
 		CodesPerDiv: codesPerDiv,
 	}
 	return nil
-}
-
-// orderPairs puts the (maximum, minimum) pairs the open image delivers, of a
-// peak-detect record's words (spec 20 §5.3) and of the readout engine's
-// buckets (§6.4), as (minimum, maximum); with follow, each in the order that
-// goes on from the value before it. The engine does not say which came
-// first: a pair so placed reads as one edge, not as a spike on each, as the
-// small scopes place the pairs of their readout.
-// TRLC-LINKS: REQ-HD-005
-func orderPairs(w []uint16, follow bool) {
-	for i := 0; i+1 < len(w); i += 2 {
-		w[i], w[i+1] = min(w[i], w[i+1]), max(w[i], w[i+1])
-	}
-	if !follow || len(w) < 4 {
-		return
-	}
-	far := func(a, b int) int { return max(a-b, b-a) }
-	next := (int(w[2]) + int(w[3])) / 2
-	if far(int(w[0]), next) < far(int(w[1]), next) {
-		w[0], w[1] = w[1], w[0] // the first pair leads into the second
-	}
-	for i := 2; i+1 < len(w); i += 2 {
-		if prev := int(w[i-1]); far(int(w[i+1]), prev) < far(int(w[i]), prev) {
-			w[i], w[i+1] = w[i+1], w[i]
-		}
-	}
 }
 
 // openTimestamps are the segments' hardware trigger times (ticks) from the

@@ -32,6 +32,8 @@ type fakePL struct {
 	pos   int // samples streamed since the read start
 	words int // moved in all
 	comp  int // reads with the compressor on
+
+	bus func(plane string, off, v uint32, write bool) // hears every access; nil: nobody
 }
 
 const lowest, highest = 0x0810, 0xF7E0
@@ -92,7 +94,15 @@ func (f *fakePL) block() {
 // acqBus is the register plane.
 type acqBus struct{ f *fakePL }
 
+// heard tells bus of an access.
+func (f *fakePL) heard(plane string, off, v uint32, write bool) {
+	if f.bus != nil {
+		f.bus(plane, off, v, write)
+	}
+}
+
 func (b acqBus) Read32(off uint32) uint32 {
+	b.f.heard("acq", off, 0, false)
 	switch off / 4 {
 	case 0x0A4, 0x02F:
 		return 0xFFFF
@@ -103,6 +113,7 @@ func (b acqBus) Read32(off uint32) uint32 {
 }
 
 func (b acqBus) Write32(off, v uint32) {
+	b.f.heard("acq", off, v, true)
 	b.f.regs[off/4] = v
 	if off/4 == 0x0C2 && v == 1 {
 		b.f.pos = 0
@@ -115,9 +126,13 @@ func (b acqBus) Write32(off, v uint32) {
 // dmaBus is the AXI DMA.
 type dmaBus struct{ f *fakePL }
 
-func (b dmaBus) Read32(uint32) uint32 { return 0 }
+func (b dmaBus) Read32(off uint32) uint32 {
+	b.f.heard("dma", off, 0, false)
+	return 0
+}
 
 func (b dmaBus) Write32(off, v uint32) {
+	b.f.heard("dma", off, v, true)
 	if off == hwboard.S2MMLen {
 		b.f.n = int(v)
 	}
@@ -128,6 +143,7 @@ func (b dmaBus) Write32(off, v uint32) {
 type openBus struct{ f *fakePL }
 
 func (b openBus) Read32(off uint32) uint32 {
+	b.f.heard("open", off, 0, false)
 	if off == openpl.ReadoutStatus {
 		return 0
 	}
@@ -136,6 +152,7 @@ func (b openBus) Read32(off uint32) uint32 {
 
 func (b openBus) Write32(off, v uint32) {
 	f := b.f
+	f.heard("open", off, v, true)
 	f.mem[off] = v
 	if off != openpl.ReadoutCtrl || v != 1 {
 		return

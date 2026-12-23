@@ -830,6 +830,8 @@ Fuzz: any track, with lost ends and equal times, comes to rest; every start has 
 
 #### Slice R, reduced readout
 
+*(2026-12-23: on the 800 it is off until a unit has shown that it is right; section 19, E9.)*
+
 **The fault.** `HALCycle.Frame` asks for `ScreenWindow` only on a board that has a `hal.ScreenReader`. The 800 has none, so `hal.Window{Role: hal.Main}` reads the whole record. `Window.Points` does not help: on the maker's image `scopeboard.readWindow` moves every sample first and then keeps every n-th, which also loses short pulses.
 
 **The interface exists already** in `hal/readout.go`: `ScreenReader.ScreenWindow(ScreenRequest)` and a `Window` with `Want: sample.PeakPairs` and `Points` buckets, each a least and a greatest value. The small scopes use it. R makes the 800 implement it.
@@ -863,7 +865,7 @@ For the owner, with the program of slice 0. The first three decide something; th
 | U7 | Time from finger to picture in a drag | whether dragging a trace feels direct |
 | U8 | Does a resting hand or a cable on the glass change anything in ten minutes? | the stray-contact rules |
 | U9 | Do people find the second tap and the hold on Undo? | the two small marks |
-| U10 *(new; in the program since 2026-12-23)* | How long does the readout take a MB? Does the DMA compressor (ACQ `0x0D5`) pick every n-th sample, or keep the extremes? | how deep a record can be shown live on the maker's image |
+| U10 *(new; in the program since 2026-12-23)* | How long does the readout take a MB? Does the DMA compressor (ACQ `0x0D5`) pick every n-th sample, or keep the extremes? | how deep a record can be shown live on the maker's image; *(since E9)* whether the reduced readout is used at all |
 
 ### Pass limits *(added 2026-12-22; proposed, owner to confirm)*
 
@@ -1169,9 +1171,24 @@ In picture 31 "Leave" stands where Undo stands everywhere else. A tap out of hab
 
 ### E8. The way to main
 
-The core and the 800's repository share one file, the composition of the demonstration (`simdemo/testdata/compositions/open-sds800xhd.json`), and the 800 uses new parts of the core. **They have to reach main together: core first, then at once the 800.** With only one of them there, the 800's tests are red.
+The 800's repository uses new parts of the core (`hal.PartScreenWindow`, `RawAccess.WholeMost`, `render/hdtracebench`): **core first, then the 800.** The two also share one file, the composition of the demonstration (`simdemo/testdata/compositions/open-sds800xhd.json`). Since E9 it is the one main has, so the 800's main stays green with the new core alone. It changes again, in both repositories at once, when E9's fact is set and `demo/profile.yaml` gets `whole_most`.
 
 `hal.PartScreenWindow` belongs to `hal.ReadoutParts` and not to `hal.Features`: the panel explains the features, and the SDS1000DL+ gives the same reason for all of them.
+
+### E9. What a scope does on main before it was checked
+
+The owner's unit runs builds of main. **Nothing unproven on hardware is active there.** The reduced readout is a third board fact, `reducedReadout` in `scopeboard/reduced.go`, false like the two of D1 and under the same rule: whoever sets it to true names the owner's result file, which must say `"reduced_readout": "yes"`.
+
+| | false (ships) | true |
+|---|---|---|
+| Readout | as before slice R: the whole record, in the same register writes and transfer lengths | up to 100,000 samples a channel as samples, more as extremes |
+| `hal.ScreenReader`, `RawAccess.WholeMost` | none, 0; `Absent["screen-window"]` says why | there, 1 M |
+| Compressor (`0x0D5`) | written by screen reads only, as before | set back to 0 before a piece read |
+| Stopped scope | keeps the last live picture, as before | shows the whole record, and reads its own window for a zoom |
+
+- `TestDefaultReadoutIsUnchanged` holds the left column against a file recorded in the tree of 4850cc9: every access to the acquisition registers, the DMA and the open image's engine, and every sample and frame. `TestTheFactTurnsTheReducedReadoutOn` holds the right one.
+- **U10 answers "yes"** when, on a stored record of 10 M samples, each of the 4,000 buckets is its samples' extremes in their order, a short stretch read alone is the record's own, and the compressor's behaviour was recognised (only then is it known that the samples it is held against are all of them). "no" when one of the first two fails, else "unknown". `hdcheck` turns the reduced readout on for itself.
+- **Found with it, on main today:** a piece read does not switch the compressor off. After a compressed read of 10 M samples or more, a full-rate read of the same record is compressed too, if the hardware does what the register's description says. Left as it is, for the reason above; the reduced readout does not have the fault.
 
 ### Next wave: 7, 10 and 11 together, then 8
 

@@ -10,8 +10,8 @@ import (
 // clauseLine is a go test -v verdict of one conformance clause, runLine
 // the start of one.
 var (
-	clauseLine = regexp.MustCompile(`^\s*--- (PASS|FAIL|SKIP): TestConformance/(\S+)`)
-	runLine    = regexp.MustCompile(`^=== (RUN|CONT|PAUSE|NAME)\s+TestConformance/(\S+)`)
+	clauseLine = regexp.MustCompile(`^\s*--- (PASS|FAIL|SKIP): TestConformance(?:Reduced)?/(\S+)`)
+	runLine    = regexp.MustCompile(`^=== (RUN|CONT|PAUSE|NAME)\s+TestConformance(?:Reduced)?/(\S+)`)
 )
 
 // conformanceResults reads each clause's verdict from the board test's
@@ -53,14 +53,26 @@ func init() {
 			return []harness.Spec{{
 				Name: e.prefix + "conformance", Secs: 240, SimdArgs: signals,
 				Board: e.boardtest, BoardArgs: boardArgs("^TestConformance$"),
+			}, {
+				Name: e.prefix + "conformance-reduced", Secs: 240, SimdArgs: signals,
+				Board: e.boardtest, BoardArgs: boardArgs("^TestConformanceReduced$"),
 			}}
 		},
 		check: func(_ *env, runs []*harness.Run) []harness.Result {
-			res := conformanceResults(runs[0])
-			if len(res) == 0 {
-				res = append(res, harness.Fail("conformance", "go test", "no clause reported: the board test did not run"))
+			var all []harness.Result
+			for i, r := range runs {
+				res := conformanceResults(r)
+				if len(res) == 0 {
+					res = append(res, harness.Fail("conformance", "go test", "no clause reported: the board test did not run"))
+				}
+				for _, x := range res {
+					if i > 0 {
+						x.Case += " (reduced readout on)"
+					}
+					all = append(all, x)
+				}
 			}
-			return res
+			return all
 		},
 	})
 }

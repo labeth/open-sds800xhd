@@ -59,6 +59,8 @@ type fakeScope struct {
 	badSplit  bool
 	readout   int  // what the PL's compressor does: one of the below
 	noRead    bool // the long record cannot be read
+	badPair   bool // a bucket of the reduced picture misses its peak
+	badShort  bool // a short stretch comes from elsewhere
 
 	mu    sync.Mutex
 	set   setup
@@ -397,6 +399,25 @@ func (f *fakeScope) Read(_ context.Context, w hal.Window, dst *sample.Frame, yie
 	yield()
 	x := f.fakeSamples()[w.StartSample+20_000:][:w.Span]
 	*dst = sample.Frame{Content: sample.RawFullRate, SampleS: 1e-9, CaptureS: 1e-9}
+	if w.Span < 20_000 && f.badShort {
+		x[0]++
+	}
+	if w.Want == sample.PeakPairs {
+		n := (len(x) + w.Points - 1) / w.Points
+		dst.Content, dst.SampleS = sample.PeakPairs, float64(n)/2*1e-9
+		var c []uint16
+		for in := range slices.Chunk(x, n) {
+			a, b := slices.Min(in), slices.Max(in)
+			if slices.Index(in, b) < slices.Index(in, a) {
+				a, b = b, a
+			}
+			c = append(c, a, b)
+		}
+		if f.badPair {
+			c[7]--
+		}
+		x = c
+	}
 	if w.Want == 0 && f.readout != off {
 		dst.SampleS, dst.Content = 2e-9, sample.RawDecimated
 		var c []uint16

@@ -27,19 +27,6 @@ type DMA struct {
 	reg mmio.Bus
 	buf []byte
 	irq int
-	// chunk is where the samples of a block are copied to from the uncached
-	// window, a piece that stays in the processor's cache at a time.
-	chunk []byte
-}
-
-// chunkBytes is a chunk's size: half of the processor's 32 KB data cache.
-const chunkBytes = 16 << 10
-
-// NewDMA is the readout path over an open window buf on the rawdata region,
-// the AXI DMA's registers and the completion interrupt's descriptor.
-// TRLC-LINKS: REQ-HD-005
-func NewDMA(acq *mmio.Plane, reg mmio.Bus, buf []byte, irq int) *DMA {
-	return &DMA{acq: acq, reg: reg, buf: buf, irq: irq, chunk: make([]byte, chunkBytes)}
 }
 
 // OpenDMA opens the readout path. udmabuf0 is opened O_SYNC, which gives an
@@ -60,7 +47,7 @@ func OpenDMA(b *board.Board) (*DMA, error) {
 		_ = syscall.Munmap(buf)
 		return nil, fmt.Errorf("dmadata_irq: %w", err)
 	}
-	return NewDMA(b.ACQ, b.AXIDMA, buf, irq), nil
+	return &DMA{acq: b.ACQ, reg: b.AXIDMA, buf: buf, irq: irq}, nil
 }
 
 // Close releases the readout path.

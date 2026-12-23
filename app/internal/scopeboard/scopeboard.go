@@ -48,20 +48,26 @@ type Board struct {
 	scope   uint64 // PL device DNA
 	ui      ui     // UI layer, capture, front panel (display.go, input.go)
 	ctr     *counter.Counter
-	plans   []windowPlan // the read under way (readout.go)
+	reduced bool         // the reduced readout is in use (reduced.go)
+	plans   []windowPlan // the reduced read under way (reduced.go)
 	open    *openBackend // stage 2: the open PL (openpl.go); nil on the vendor image
 
 	ctrSource int
 }
 
 // New returns the board before bring-up. log is the app's log.
-func New(log *platform.Log) *Board { return &Board{log: log, staged: acq.DefaultSettings()} }
+func New(log *platform.Log) *Board {
+	return &Board{log: log, staged: acq.DefaultSettings(), reduced: reducedReadout}
+}
 
 var _ hal.Board = (*Board)(nil)
 
 // Profile is this unit's capabilities (valid after BringUp).
 func (b *Board) Profile() hal.Profile {
 	p := b.profile1()
+	if b.reduced {
+		p = reducedProfile(p)
+	}
 	if b.open != nil {
 		return b.openProfile(p)
 	}
@@ -87,7 +93,7 @@ func (b *Board) profile1() hal.Profile {
 		MaxDepth:  100_000_000,
 		Bandwidth: float64(b.id.BandwidthMHz) * 1e6,
 		Content:   sample.ContentSetOf(sample.RawFullRate, sample.RawDecimated, sample.PeakPairs),
-		RawAccess: hal.RawAccess{MaxDepth: 2 * timebase.PieceSize, PerWindow: true, WholeMost: wholeMost},
+		RawAccess: hal.RawAccess{MaxDepth: 2 * timebase.PieceSize, PerWindow: true},
 		Triggers:  trigCaps,
 		Display: hal.DisplaySpec{
 			W: 1024, H: 600, Format: hal.ARGB8888, Touch: true, HWRenderer: true,
@@ -106,11 +112,12 @@ func (b *Board) profile1() hal.Profile {
 
 // absentParts are the reasons for the optional parts this board lacks.
 var absentParts = map[string]string{
-	"images":      "this firmware runs the vendor bitstream: there is no image to switch",
-	"stacker":     "the vendor bitstream has no hardware stacker",
-	"logic-probe": "the SLA1016 logic probe is not driven by this firmware",
-	"generator":   "the external signal generator is not driven by this firmware",
-	"zones":       "the vendor bitstream has no zone qualifier: the SDS800X HD offers no zone trigger (spec 05 §1, §10.7)",
+	"images":             "this firmware runs the vendor bitstream: there is no image to switch",
+	"stacker":            "the vendor bitstream has no hardware stacker",
+	"logic-probe":        "the SLA1016 logic probe is not driven by this firmware",
+	"generator":          "the external signal generator is not driven by this firmware",
+	hal.PartScreenWindow: "the reduced readout is off until a unit was checked (reducedReadout)",
+	"zones":              "the vendor bitstream has no zone qualifier: the SDS800X HD offers no zone trigger (spec 05 §1, §10.7)",
 }
 
 // format12 is the record word: 12-bit codes left-aligned in 16 bits,
@@ -145,7 +152,12 @@ func (b *Board) Planner() hal.Planner { return (*plannerFacet)(b) }
 func (b *Board) Acquirer() hal.Acquirer { return (*acquirerFacet)(b) }
 
 // Readout is the record readout.
-func (b *Board) Readout() hal.Readout { return (*readoutFacet)(b) }
+func (b *Board) Readout() hal.Readout {
+	if b.reduced {
+		return reducedFacet{(*readoutFacet)(b)}
+	}
+	return (*readoutFacet)(b)
+}
 
 // Trigger is the trigger engine.
 func (b *Board) Trigger() hal.Trigger { return (*triggerFacet)(b) }

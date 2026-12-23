@@ -77,6 +77,7 @@ func openScope(ctx context.Context) (*scopeBench, error) {
 	// A log without a file: standard error only, which the guardian keeps.
 	log := &platform.Log{}
 	board := scopeboard.New(log)
+	board.UseReducedReadout(true) // U10 checks it, whatever the board's fact says
 	id, err := board.Platform().BringUp(ctx)
 	if err != nil {
 		return nil, err

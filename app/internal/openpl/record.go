@@ -229,8 +229,7 @@ func (r ReadSpec) OutWords() int {
 var ErrReadout = errors.New("readout")
 
 // Read runs one readout window through the DMA into dst (OutWords words).
-// Windows longer than one DMA block are split at bucket boundaries. The PL
-// keeps the block's buffer from read to read (OWNER).
+// Windows longer than one DMA block are split at bucket boundaries.
 func (p *PL) Read(d Transferred, r ReadSpec, ringWords int, dst []uint16, maxBlock int) error {
 	k := max(1, r.Bucket)
 	per := 2
@@ -241,23 +240,28 @@ func (p *PL) Read(d Transferred, r ReadSpec, ringWords int, dst []uint16, maxBlo
 		k = 1
 	}
 	chunk := max(k, (maxBlock/per/k)*k) // input words per block, whole buckets
-	if p.start == nil {
-		p.start = p.startPart
-	}
+	buf := make([]byte, 0)
 	out := 0
 	for done := 0; done < r.Count; done += chunk {
 		n := min(chunk, r.Count-done)
-		p.part = ReadSpec{Ch: r.Ch, Seg: r.Seg, First: (r.First + done) % ringWords, Count: n, Mode: r.Mode, Bucket: r.Bucket}
-		bytes := 2 * p.part.OutWords()
-		if cap(p.buf) < bytes {
-			p.buf = make([]byte, bytes)
+		part := ReadSpec{Ch: r.Ch, Seg: r.Seg, First: (r.First + done) % ringWords, Count: n, Mode: r.Mode, Bucket: r.Bucket}
+		bytes := 2 * part.OutWords()
+		if cap(buf) < bytes {
+			buf = make([]byte, bytes)
 		}
-		buf := p.buf[:bytes]
-		if err := d.Transfer(buf, bytes, p.start); err != nil {
+		buf = buf[:bytes]
+		err := d.Transfer(buf, bytes, func() {
+			p.r.Write32(ReadoutSrc, uint32(part.Ch&3)|uint32(part.Seg&0x3FF)<<16)
+			p.r.Write32(ReadoutStart, uint32(part.First))                                //nolint:gosec // G115: a ring word
+			p.r.Write32(ReadoutCount, uint32(part.Count))                                //nolint:gosec // G115: at most one block
+			p.r.Write32(ReadoutMode, uint32(part.Mode&3)|uint32(max(1, part.Bucket))<<8) //nolint:gosec // G115: bucket < 2^24
+			p.r.Write32(ReadoutCtrl, 1)
+		})
+		if err != nil {
 			return fmt.Errorf("%w: %w", ErrReadout, err)
 		}
 		if s := p.r.Read32(ReadoutStatus); s&2 != 0 {
-			return fmt.Errorf("%w: the engine refused the window (ring word %d of %d)", ErrReadout, p.part.First, ringWords)
+			return fmt.Errorf("%w: the engine refused the window (ring word %d of %d)", ErrReadout, part.First, ringWords)
 		}
 		for i := 0; i+1 < len(buf) && out < len(dst); i += 2 {
 			dst[out] = binary.LittleEndian.Uint16(buf[i:])
@@ -265,16 +269,6 @@ func (p *PL) Read(d Transferred, r ReadSpec, ringWords int, dst []uint16, maxBlo
 		}
 	}
 	return nil
-}
-
-// startPart starts the readout of the block under way.
-// TRLC-LINKS: REQ-HD-005
-func (p *PL) startPart() {
-	p.r.Write32(ReadoutSrc, uint32(p.part.Ch&3)|uint32(p.part.Seg&0x3FF)<<16)
-	p.r.Write32(ReadoutStart, uint32(p.part.First))                                  //nolint:gosec // G115: a ring word
-	p.r.Write32(ReadoutCount, uint32(p.part.Count))                                  //nolint:gosec // G115: at most one block
-	p.r.Write32(ReadoutMode, uint32(p.part.Mode&3)|uint32(max(1, p.part.Bucket))<<8) //nolint:gosec // G115: bucket < 2^24
-	p.r.Write32(ReadoutCtrl, 1)
 }
 
 // WaitReadout waits for the readout engine to go idle (a readout into the

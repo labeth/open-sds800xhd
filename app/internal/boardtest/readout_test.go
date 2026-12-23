@@ -191,7 +191,7 @@ func TestReadout(t *testing.T) {
 		c.check(near(lo, -1, 0.05) && near(hi, 1, 0.05), "reads %.3f … %.3f V", lo, hi)
 	}
 	// O for STARt 6e6 is 0x1_2768, L that of the whole record (spec 03 §4.3).
-	c.expect(map[string]uint16{"acq:0x0c3": 0x2768, "acq:0x0c4": 1, "acq:0x0c5": 0x2670, "acq:0x0c6": 0x26, "acq:0x0d5": 0})
+	c.expect(map[string]uint16{"acq:0x0c3": 0x2768, "acq:0x0c4": 1, "acq:0x0c5": 0x2670, "acq:0x0c6": 0x26})
 	reducedReads(t)
 	_ = board.Acquirer().Stop()
 }
@@ -201,6 +201,11 @@ func TestReadout(t *testing.T) {
 // samples stand.
 func reducedReads(t *testing.T) {
 	t.Helper()
+	if _, on := board.Readout().(hal.ScreenReader); on {
+		t.Error("the reduced readout is on without a unit's check")
+	}
+	board.UseReducedReadout(true)
+	defer board.UseReducedReadout(false)
 	r := board.Readout()
 	c := begin(t, "readout/reduced")
 	sr, ok := r.(hal.ScreenReader)
@@ -244,4 +249,5 @@ func reducedReads(t *testing.T) {
 	c.check(len(x) == 2*((len(y)+n-1)/n) && bad == 0, "%d buckets of %d samples, %d not their samples' extremes", len(x)/2, n, bad)
 	c.check(near(fs[0].TriggerAt*fs[0].SampleS, fs[1].TriggerAt*fs[1].SampleS, 1e-12), "the trigger at %.6g s and %.6g s",
 		fs[0].TriggerAt*fs[0].SampleS, fs[1].TriggerAt*fs[1].SampleS)
+	c.expect(map[string]uint16{"acq:0x0d5": 0}) // no compressor
 }

@@ -67,11 +67,13 @@ type unitInfo struct {
 	Channels int    `json:"channels"`
 }
 
-// board facts are the two switches the design's layout needs from this
-// program (touchui.Board): "yes", "no" or "unknown".
+// board facts are the switches the program settles: two of the design's
+// layout (touchui.Board) and the reduced readout (scopeboard.reducedReadout):
+// "yes", "no" or "unknown".
 type boardFacts struct {
-	NarrowPlane string `json:"narrow_plane"`
-	FastTraces  string `json:"fast_traces"`
+	NarrowPlane    string `json:"narrow_plane"`
+	FastTraces     string `json:"fast_traces"`
+	ReducedReadout string `json:"reduced_readout"`
 }
 
 // report is the whole result.
@@ -100,7 +102,7 @@ const unknown = "unknown"
 func newReport(mode string) *report {
 	return &report{
 		Program: "hdcheck 1", Started: time.Now(), Mode: mode, NotSafe: notSafe,
-		Board: boardFacts{unknown, unknown}, End: "still running", pics: map[string][]byte{},
+		Board: boardFacts{unknown, unknown, unknown}, End: "still running", pics: map[string][]byte{},
 	}
 }
 
@@ -124,7 +126,8 @@ func (r *report) text() string {
 	p("SDS800X HD touch interface: unit check (%s)", r.Program)
 	p("%s, mode %s, %.0f s, ended: %s", r.Started.UTC().Format("2006-01-02 15:04 UTC"), r.Mode, r.Seconds, r.End)
 	p("%s, hardware %s, ADC %s, vendor firmware %s, %d channels", r.Unit.Model, r.Unit.Hardware, r.Unit.ADC, r.Unit.Vendor, r.Unit.Channels)
-	p("Ten divisions in 804 columns (NarrowPlane): %s. Software traces fast enough (FastTraces): %s.", r.Board.NarrowPlane, r.Board.FastTraces)
+	p("Ten divisions in 804 columns (NarrowPlane): %s. Software traces fast enough (FastTraces): %s. Reduced readout right (ReducedReadout): %s.",
+		r.Board.NarrowPlane, r.Board.FastTraces, r.Board.ReducedReadout)
 	p("Registers put back: %v (%d writes of this program's own)", r.Restored, r.WritesN)
 	for _, c := range r.Results {
 		p("\n%-3s %-12s %s", c.ID, c.Verdict, c.Title)

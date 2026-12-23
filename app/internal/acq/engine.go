@@ -41,7 +41,7 @@ type Engine struct {
 	sentinel bool      // ACQ 0x1EF read back the 1 the start-up wrote: a reload shows as 0
 	checkAt  time.Time // the last reload check
 
-	take taker // where the samples of the read under way go
+	reduced reducer // the reduced readout (reduced.go), on a checked unit
 
 	log func(string, ...any)
 }

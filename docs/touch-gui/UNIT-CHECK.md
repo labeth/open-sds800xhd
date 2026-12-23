@@ -42,7 +42,7 @@ Only some checks: add for example `-only U1,U2,U3`. These three decide the layou
 | U3 cover | look for a trace through the blue field | pass or fail |
 | Z zoom split | look between the pink lines | pass or fail, rows |
 | U6 software traces | nothing; the screen is redrawn with made-up traces, first with the acquisition stopped, then with it running | share of one core at 25 pictures per second (50 % at most, proposed) and the slow pictures (under 40 ms); a four-channel scope is needed for a full yes |
-| U10 long records | nothing; it reads one 10 M record several times | milliseconds per MB, as it is and reduced; milliseconds for one picture; whether the scope's own compressor loses a pulse one sample wide |
+| U10 long records | nothing; it reads one 10 M record several times | milliseconds per MB, as it is and reduced; milliseconds for one picture; whether the scope's own compressor loses a pulse one sample wide; whether the reduced picture is the record's own ("yes" lets a later version use it; until then the app reads as it does today) |
 | U4 touch panel | ten fingers, circles, rest, two crossing | contacts, reports per second, jitter |
 | U7 drag | drag the bar | milliseconds from report to picture |
 | U5 text | read five lines at 60 cm; measure two bars | smallest size read, px per mm across and down (two figures are on record: 6.65 and 4.61 across) |

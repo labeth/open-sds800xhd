@@ -203,6 +203,29 @@ func TestReadoutCheck(t *testing.T) {
 	}
 }
 
+// U10 says that the reduced readout is right only where the picture and a
+// short stretch are the record's own and the record is known to be whole.
+// TRLC-LINKS: REQ-HD-020
+func TestReducedReadoutFact(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		set  func(*fakeScope)
+		want string
+	}{
+		{"right", func(*fakeScope) {}, "yes"},
+		{"a bucket misses its peak", func(f *fakeScope) { f.badPair = true }, "no"},
+		{"a stretch from elsewhere", func(f *fakeScope) { f.badShort = true }, "no"},
+		{"the compressor not told", func(f *fakeScope) { f.readout = off }, unknown},
+		{"no read", func(f *fakeScope) { f.noRead = true }, unknown},
+	} {
+		f := newFake()
+		c.set(f)
+		if got := runChecks(t, f, true, readoutID).Board.ReducedReadout; got != c.want {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
 // U6 draws with the acquisition stopped and running, on the display's own
 // path; a short run gives figures and no verdict.
 // TRLC-LINKS: REQ-HD-020

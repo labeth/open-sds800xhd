@@ -14,3 +14,11 @@ import (
 func TestConformance(t *testing.T) {
 	conformance.Run(t, board, conformance.Options{})
 }
+
+// TestConformanceReduced runs it with the reduced readout on, as on a unit
+// that was checked.
+func TestConformanceReduced(t *testing.T) {
+	board.UseReducedReadout(true)
+	defer board.UseReducedReadout(false)
+	conformance.Run(t, board, conformance.Options{})
+}

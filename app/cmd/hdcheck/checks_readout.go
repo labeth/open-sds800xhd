@@ -23,11 +23,15 @@ const (
 	timedSamples = 4_000_000
 	// timedReads is how often.
 	timedReads = 3
+	// detailSamples is a short stretch from inside the record, as a zoom
+	// window reads it.
+	detailSamples = 4096
 )
 
 // checkReadout is U10: what does a MB of a record cost to read, as it is
 // and reduced while it is moved, and what does the PL's compressor do to a
-// pulse one sample wide? Every register write is the app's own readout
+// pulse one sample wide? It also settles the fact ReducedReadout: whether the
+// reduced picture is the record's own (judgeReduced). Every register write is the app's own readout
 // (spec 03 §4.3); a read without the compressor comes last, which leaves
 // the compressor off.
 // TRLC-LINKS: REQ-HD-020
@@ -89,12 +93,16 @@ func (r *runner) checkReadout(res *result) {
 			res.num("a MB of the record, "+x.name, ms(best)/(2*float64(x.w.Span)/1e6), "ms")
 		}
 	}
+	var picture *sample.Frame
 	if okT {
-		if _, d, ok := read(whole); ok {
+		if f, d, ok := read(whole); ok {
+			picture = f
 			res.num("a live picture of one channel of this record", ms(d), "ms")
 		}
 	}
 
+	detail := hal.Window{StartSample: whole.StartSample + whole.Span/2, Span: min(whole.Span/2, detailSamples), Want: sample.RawFullRate}
+	short, _, _ := read(detail)
 	whole.Points, whole.Want = 0, sample.RawFullRate
 	all, _, okA := read(whole)
 	if !okC || !okA {
@@ -102,6 +110,11 @@ func (r *runner) checkReadout(res *result) {
 		return
 	}
 	found := judgeCompressor(res, compressed, all)
+	if found != compressorUnknown && picture != nil && short != nil {
+		// Only then is all known to hold every sample: a compressor still
+		// running would spoil it and the picture alike.
+		r.rep.Board.ReducedReadout = judgeReduced(res, picture, short, all, int(detail.StartSample-whole.StartSample))
+	}
 	r.beat()
 	switch {
 	case !okT:
@@ -167,6 +180,40 @@ func judgeCompressor(res *result, compressed, all *sample.Frame) string {
 		res.note("neither explanation fits: the compressor may filter")
 	}
 	return compressorUnknown
+}
+
+// judgeReduced holds the reduced picture and a short stretch, read from
+// sample at on, against all, every sample of the same stored record: "yes" if
+// each bucket is its samples' extremes in the order they were reached and the
+// stretch is the record's.
+// TRLC-LINKS: REQ-HD-020
+func judgeReduced(res *result, picture, short, all *sample.Frame, at int) string {
+	x, p, s := codesOf(all), codesOf(picture), codesOf(short)
+	n := int(math.Round(2 * picture.SampleS / all.SampleS))
+	if n < 2 || len(p) != 2*((len(x)+n-1)/n) || len(s) == 0 || at+len(s) > len(x) {
+		res.note("the reduced picture: %d values in buckets of %d for %d samples, a stretch of %d", len(p), n, len(x), len(s))
+		return "no"
+	}
+	bad := 0
+	for b := range len(p) / 2 {
+		in := x[b*n : min(len(x), (b+1)*n)]
+		lo, hi := slices.Min(in), slices.Max(in)
+		if slices.Index(in, hi) < slices.Index(in, lo) {
+			lo, hi = hi, lo
+		}
+		if p[2*b] != lo || p[2*b+1] != hi {
+			bad++
+		}
+	}
+	res.num("buckets of the reduced picture that are not their samples' extremes", float64(bad), "")
+	same := slices.Equal(s, x[at:at+len(s)])
+	if !same {
+		res.note("a stretch of %d samples read alone is not the record's", len(s))
+	}
+	if bad > 0 || !same {
+		return "no"
+	}
+	return "yes"
 }
 
 // bestShift tries the offsets 0, ±1 … ±most of the compressed values
