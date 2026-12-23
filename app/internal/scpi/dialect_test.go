@@ -390,14 +390,14 @@ func TestMaskTest(t *testing.T) {
 		{":MTES:MASK:LOAD INT,1", ""},
 		{":SYST:ERR?;ERR?", "-221,\"Settings conflict;mask test ANY_OUT: the mask test passes a frame only with every sample inside the mask (ALL_IN)\";-221,\"Settings conflict;mask load: this firmware keeps no mask files; :MTESt:MASK:CREate builds one\"\n"},
 	})
-	if fail, _ := mask.Test(x.f, .5, false); fail {
+	if fail, _ := mask.Test(x.f, .5, false, engine.MaskBasis{}); fail {
 		t.Fatal("the waveform the mask was made from fails it")
 	}
 	bad := *x.f
 	bad.Traces = []sample.Trace{x.f.Traces[0]}
 	bad.Traces[0].Codes16 = append([]uint16(nil), w...)
 	bad.Traces[0].Codes16[600] = 0x8000 + 4*7680
-	if _, stop := mask.Test(&bad, .5, false); !stop {
+	if _, stop := mask.Test(&bad, .5, false, engine.MaskBasis{}); !stop {
 		t.Fatal("a sample 4 divisions out passes, or stop on fail did not latch")
 	}
 	run(t, e, [][2]string{{":MTES:COUN?", "FAIL,1,PASS,1,TOTAL,2\n"}, {":MTES:RES;:MTES:COUN?", "FAIL,0,PASS,0,TOTAL,0\n"}})
