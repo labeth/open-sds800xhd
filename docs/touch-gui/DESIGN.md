@@ -1439,7 +1439,7 @@ Reviewers need not report these.
 
 - The demo offers two trigger types (G3). What a pattern, a qualifier or a delay consists of, and the limits of Window, Interval, Dropout, Runt, Nth edge and Setup/hold, cannot be set on the screen.
 - The Trigger drawer offers Slope and level for types that have none: Video and the bus types.
-- Spectrogram, Bode and Sound can be chosen, have settings, and have no picture on this scope; the plot says so.
+- Spectrogram, Bode and Sound can be chosen, have settings, and have no picture on this scope; the plot says so. X-Y has none either: its key is dim and says that it is on the web page.
 - The packet list keeps packets of earlier captures; their time is "–".
 - The bus's bit rate is not shown. Help and the held trace's menu are not there. V/div has no fine steps.
 - In a running mask test that goes on after a failure, the plot does not mark where; only "Stop" marks it. Captures that were not tested are not counted.
@@ -1546,3 +1546,7 @@ Without another way are only: the scroll place of a list (Navigate's arrows move
 
 - A drawer beside Scope or Mask leaves 8 of the 10 divisions in sight, says "2 div hidden", and a tap there pans. The FPGA draws the traces.
 - Bus, FFT, Measure, Zoom, a panned plot and the skins with traces of their own colours are drawn by software, at a speed nobody has measured. Records are read whole; deep ones take long.
+
+### I5. What the earlier interface drew and this one does not
+
+X-Y, Spectrogram, Bode and Sound have no picture on the scope's screen; the web page draws them. This is open work, not a decision to do without.

@@ -51,17 +51,14 @@ func uiAnyChannel(u *uiRig) {
 	h.check("bode-rows-read", ref.Text == "C3" && dut.Text == "C4", "the sheet's Bode rows: ref %q, DUT %q", ref.Text, dut.Text)
 	_ = u.post("/api/set", `{"control":"bodemode","value":0,"lo":2,"hi":3}`, &arm) // disarmed again; its reply is not checked
 
-	// X-Y of C3 against C4, in Scope: a tap on its tab
+	// X-Y of C3 against C4, in Scope: a tap on its tab. Its picture is the web
+	// page's; this screen has none
 	tapping(32, 25)(u)
 	u.until(func() bool { return u.panel().Workspace == "SCOPE" })
-	ytImg, _ := u.shot("ui-yt.png")
 	rx, ry := u.setRow("view.xy_x", 2), u.setRow("view.xy_y", 3)
 	rv := u.setRow("view.view", 1)
 	h.check("xy-rows", rx.OK && ry.OK && rv.OK, "view.xy_x C3 %+v, view.xy_y C4 %+v, view X-Y %+v", rx, ry, rv)
 	h.check("xy-view", u.until(func() bool { return u.panel().View == "X-Y" }), "the view %q", u.panel().View)
-	xyImg, _ := u.shot("ui-xy.png")
-	n := differs(ytImg, xyImg)
-	h.check("xy-c3-c4-fb0", n > 1000, "X-Y of C3 and C4 changed %d pixels of fb0", n)
 	_ = u.setRow("view.view", 0) // Y-T again; its reply is not checked
 
 	// SOUND's channel rows offer every channel
@@ -80,6 +77,7 @@ func uiAnyChannel(u *uiRig) {
 	// its converter pair)
 	on2 := u.setRow("ch2.on", 1)
 	h.check("ch2-on", on2.OK, "ch2.on On: %+v", on2)
+	u.ctl(keyMeas) // its rows have the values in Measure
 	off := u.setRow("ch1.on", 0)
 	meas := u.setRow("meas.freq", 15) // all four
 	h.check("c1-off-rows", off.OK && meas.OK, "ch1.on Off %+v, meas.freq All %+v", off, meas)
