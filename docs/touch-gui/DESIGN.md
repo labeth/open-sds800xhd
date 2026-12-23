@@ -407,7 +407,7 @@ Builders are fresh agents who know only this document and the repositories.
 - **Base.** Branch from the newest integrated line. On 2026-12-22 that was `release-main-candidate` in `open-dso-core`; ask the coordinator for the current one. **Superseded 2026-12-22: branch from `hd-touch` in both repositories.** Do **not** branch from `hd-touch-gui`: it is older than the skins and holds only the prototype. `cml-dl-gui-bugfix` has further fixes to the same areas.
 - **Prototype.** `render/hdproto_*_test.go` on `hd-touch-gui` shows how each part was drawn. Read it, copy ideas, do not ship it: it is throwaway code behind the build tag `hdproto`.
 - **New files only.** Each slice owns the files listed for it. Existing files are changed only where the table says so. That keeps slices from colliding.
-- **A switch until the end.** The new layout runs only when `wsview.Layout.HD` is true. Slice A adds the field, default false. Slice 15 turns it on for this scope. Until then nothing changes for users.
+- **No switch.** Since slice 15 the layout is the interface of this scope (section 23).
 - **Small scopes stay as they are.** All `Layout.Shell` goldens stay byte for byte. Every slice runs `go test -p 1 ./render ./uimodel/... ./design`.
 - **Requirements first.** Slice A writes them all, so the model files have one author. Functions carry `// TRLC-LINKS: <id>`, files their `// ENGMODEL-OWNER-UNIT`.
 
@@ -696,7 +696,7 @@ Paths are in `open-dso-core`, unless they start with `hd:` (`open-sds800xhd`).
 | 12 | Bus and Measure | `render/hd_bus.go`, `hd_measure.go`; `uimodel/panel/hd_bus.go`, `hd_measure.go` | 7, 9 |
 | 13 | FFT, Mask, Zoom, Cursors, Focus, Print | `render/hd_fft.go`, `hd_mask.go`, `hd_zoom.go`, `hd_cursors.go`, `hd_focus.go`; the same names in `uimodel/panel/` | 7, 9 |
 | 14 | Web view | `webclient/`, its own new files | 9 |
-| 15 | Switch over | `uimodel/panel/touch.go`, `render/touch.go`, `scopeapp/display.go`, touch goldens | all |
+| 15 | Switch over: done, section 23 | | all |
 
 **Can start at once, in parallel: A, 0, 1, 2.** They share no file. A is short. When A is merged, **3, 4, 5, 6 and 9** can start together. Then 7 and 10, then the rest.
 
@@ -859,11 +859,11 @@ For whoever has a unit, with the program of slice 0. Not planned and not waited 
 | # | Check | Decides |
 |---|---|---|
 | U1 | Is the plane at (19,50)? Does a known trace sit on our grid? | the plot's place; everything on the plot |
-| U2 | Does `0x0C4` = 804 draw ten correct divisions? With what else in the register map? Does it flicker on change? | layout switch, step 1 |
+| U2 | Does `0x0C4` = 804 draw ten correct divisions? With what else in the register map? Does it flicker on change? | `narrowPlane` |
 | U3 | Does our picture cover the plane where it is opaque? | hiding the plane beside the drawer |
 | U4 | How many contacts at once, how many reports per second? Does each contact keep its number? | thresholds of the recogniser |
 | U5 | Can 10 px labels be read at arm's length? Is 9 mm really 60 px? | text and target sizes |
-| U6 | Pictures per second with four software traces | layout switch, step 2; Bus, Measure, FFT, Zoom, Focus, light and colour-blind skins depend on it in any case |
+| U6 | Pictures per second with four software traces | `fastTraces`; Bus, Measure, FFT, Zoom, Focus, light and colour-blind skins depend on it in any case |
 | U7 | Time from finger to picture in a drag | whether dragging a trace feels direct |
 | U8 | Does a resting hand or a cable on the glass change anything in ten minutes? | the stray-contact rules |
 | U9 | Do people find the second tap and the hold on Undo? | the two small marks |
