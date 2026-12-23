@@ -1,7 +1,7 @@
 # SDS800X HD touch interface: build specification
 
 Status: **frozen**, round 3. This is what gets built. It replaces the proposals of rounds 1 and 2.
-**Amended 2026-12-22 after the first slices: section 18 decides, and sentences it replaces are marked "Superseded". Sections 12 and 13 have an update of their own.**
+**Amended 2026-12-22 after the first slices: section 18 decides, and sentences it replaces are marked "Superseded". Sections 12 and 13 have an update of their own.** **Amended again 2026-12-23 after the second wave: section 19 decides over section 18.**
 Nothing here is product code yet, and nothing has run on a real scope. A statement marked **[unit]** is an assumption about the hardware that only a real scope can prove; section 13 lists the checks.
 
 Pictures: `../shots/hd/overview.png` (labelled sheet), `NN_name.png` (1024x600, native), `NN_name_touch.png` (with 9 mm fingers and the touch targets). In this text "(07)" means the picture whose name starts with 07. Older rounds are in `../shots/hd/round1/` and `round2/`.
@@ -130,7 +130,7 @@ The drawer is 200 px wide (x 824 to 1023) with an edge of 4 px over its full hei
 | Hidden time | none | the last two divisions |
 | Cut edge | none | dashed edge with "2 div hidden" and an arrow, 118 x 48 px |
 | Memory strip | full window | the smaller window, truthfully |
-| Pan | not needed | only when the user taps the mark; tapping again pans back |
+| Pan | not needed | only when the user taps the mark; tapping again pans back *(2026-12-23: `State.Panned`; section 19, E3)* |
 | Reference picture | 03 | `fallback_still` |
 
 **Which one applies.** Only the states whose traces the FPGA draws are affected: Scope and Mask with a drawer open. All other states are drawn by software and are always squeezed. *(Superseded 2026-12-22 for light and colour-blind skins: a drawer beside Scope or Mask is squeezed or still in every skin alike; section 18, D1 and D3.)*
@@ -233,6 +233,7 @@ When the trigger source changes, the level is kept if it lies inside the new sou
 - A drag starts after 13 px. What is below that is a tap, or nothing.
 - What remains after these rules: a contact that lands on a grip or on the selected trace *and* moves 13 px. The notice and Undo cover it; "Lock touch" in Tools covers the rest.
 - The nearest grip wins. Grips are free of the 10 px dead edge that applies to the plot.
+- *(Added 2026-12-23.)* What a finger is on is settled when it lands. Nothing that moves under it later takes it away. A mark that can only be tapped makes room for a grip: section 19, E2.
 - Three or more contacts cancel what is under way, restore the value and ignore touch for 300 ms.
 - Buttons act on release; sliding off cancels.
 - Double tap: 400 ms and 40 px. Hold: 600 ms.
@@ -287,7 +288,7 @@ Adjust's mark stands on one value of the open drawer. A tap on another value mov
 - **Mask.** None, building ("38/64, tap: stop"), testing, stopped. The excursion is drawn in the foreground colour on a red column.
 - **Cursors.** Flags at the bottom, away from T. Snap is a switch.
 - **Zoom.** Minus, factor, plus and Off between the plots, with the drawer's own steppers. The window's drag area is never under 60 px.
-- **Focus.** First reading 20 px, run state as a word, knob marks, trigger, time and Undo stay. Peak to peak does not fit; reading 1 can be any measurement.
+- **Focus.** First reading 20 px, run state as a word, knob marks, trigger, time and Undo stay. Peak to peak does not fit; reading 1 can be any measurement. *(2026-12-23: the keys at the right are Leave, Picture, Undo, in this order; picture 31 shows them as Undo, Picture, Leave. Section 19, E1.)*
 - **First run** (33). In the empty plot, centred: "No signal yet", "Connect a probe to channel 1, then", and Auto setup, 200x56 px. It goes with the first signal.
 - **Old data** (34, 35). While waiting or busy, traces and readings dim together.
 
@@ -412,7 +413,7 @@ Builders are fresh agents who know only this document and the repositories.
 
 Slice A puts these in the repository as given. They compile. A change to them goes through the coordinator.
 
-**Superseded 2026-12-22 as the text of the contracts.** The three blocks below are what slice A started from. What holds now is in the repository on branch `hd-touch`: `uimodel/touchui/types.go` and `view.go`, `uimodel/gesture/types.go`, `uimodel/history/types.go`. Section 18, D2 and D4, says what changed.
+**Superseded 2026-12-22 as the text of the contracts.** The three blocks below are what slice A started from. What holds now is in the repository on branch `hd-touch`: `uimodel/touchui/types.go` and `view.go`, `uimodel/gesture/types.go`, `uimodel/history/types.go`. Section 18, D2 and D4, and section 19 say what changed.
 
 ```go
 package touchui // core/uimodel/touchui: plain data and one pure function
@@ -640,7 +641,7 @@ func TargetsHD(m *Metrics, v *touchui.View, out []gesture.Target) []gesture.Targ
 
 ### Requirements that slice A adds
 
-The highest ids on 2026-12-22 were REQ-DSO-324 (apart from a few from 1000 up) and REQ-HD-016. **Check again before using these numbers.**
+The touch layout has REQ-DSO-401 to 418. They were 325 to 342 until 2026-12-23, when main took numbers from that range. Reports written before that use the old ones: add 76.
 
 | Id | Text |
 |---|---|
@@ -670,7 +671,7 @@ ADR-TOUCH-FIRST-LAYOUT gets the status "superseded" and a successor that states 
 
 ### Slices
 
-**Updated 2026-12-22: A, 0, 1 and 2 are done and merged on `hd-touch`. The next wave is 3, 4, 5, 6, 9 and R; "Next wave" at the end of this section is its brief and wins over the table and the short texts here.**
+**Updated 2026-12-23: A, 0, 1, 2, 3, 4, 5, 6, 9 and R are done and merged on `hd-touch`. The next wave is 7, 10 and 11, then 8. Its brief is in section 19 and wins over the table and the short texts here.**
 
 Paths are in `open-dso-core`, unless they start with `hd:` (`open-sds800xhd`).
 
@@ -733,7 +734,7 @@ Paths are in `open-dso-core`, unless they start with `hd:` (`open-sds800xhd`).
 
 **15. Switch over.** Turn `Layout.HD` on for scopes with a touch screen and no F-keys, remove the old touch layout, renew the touch goldens. *Tests:* the complete test runs of core and board; `Layout.Shell` goldens untouched.
 
-### Next wave (2026-12-22): slices 3, 4, 5, 6, 9 and R
+### Wave of 2026-12-22: slices 3, 4, 5, 6, 9 and R (done)
 
 All six can start at once from branch `hd-touch` of both repositories. No two own the same file.
 
@@ -764,7 +765,7 @@ REQ-DSO-411 stays deferred until slice 7, -413 and -414 until 12, -418 until 14,
 - **Consumes** nothing but `State`.
 - **Rules.** Places from sections 3, 4 and 9; the table of D1, which is also in the comment of `DrawerFit`. `OwnColours` changes `Frame.Traces` and nothing else. `Divisions` 8 comes with a `Cut` of 118 x 48 px at the plot's right edge. `DivPx` is 100, 80.4 with ten divisions in 804 columns, 100.5 in Focus. Focus ends every other wish: no head, dock or drawer rectangle except those that (31) shows. `SplitRow` is clamped so that trace and list keep their least height; choose the least heights so that two rows and one division fit, and write them down. Off channels shrink to about 60 px when there is an extra cell; the width freed goes to the cells that are on.
 - **Tests.** The whole product of workspace, drawer, Focus, Zoom, extra cell, 16 channel patterns, both fits, four boards, both colours, three split rows. In every state: nothing overlaps; all lies in 1024 x 600; plot and drawer do not meet; divisions as D1; tabs, dock cells and Tools at least 47 px both ways; a channel's cell keeps its left edge when a value changes (it cannot depend on one) and the frame is the same for `OwnColours` true and false but for `Traces`; `testing.AllocsPerRun` is 0.
-- **Not:** the head's or dock's inner positions (slice 7), targets, colours.
+- **Not:** the head's or dock's inner positions (slice 7), targets, colours. *(2026-12-23: where targets come from is in section 19, E2.)*
 
 #### Slice 4, gestures
 
@@ -862,7 +863,7 @@ For the owner, with the program of slice 0. The first three decide something; th
 | U7 | Time from finger to picture in a drag | whether dragging a trace feels direct |
 | U8 | Does a resting hand or a cable on the glass change anything in ten minutes? | the stray-contact rules |
 | U9 | Do people find the second tap and the hold on Undo? | the two small marks |
-| U10 *(new, not in the program yet: slice R adds it)* | How long does the readout take a MB? Does the DMA compressor (ACQ `0x0D5`) pick every n-th sample, or keep the extremes? | how deep a record can be shown live on the maker's image |
+| U10 *(new; in the program since 2026-12-23)* | How long does the readout take a MB? Does the DMA compressor (ACQ `0x0D5`) pick every n-th sample, or keep the extremes? | how deep a record can be shown live on the maker's image |
 
 ### Pass limits *(added 2026-12-22; proposed, owner to confirm)*
 
@@ -1097,3 +1098,133 @@ Nothing in this list may be stated as a fact.
 7. Pixel size and reading distance.
 8. The maker's image streaming at 41.7 kSa/s in roll mode; the supervisor's limit of 3 s.
 9. `hdcheck` itself: the capture showing both layers, the probe output near 1 kHz, the touch time stamps, the guardian's recovery.
+
+## 19. Decisions after the second wave (2026-12-23)
+
+Slices 3, 4, 5, 6, 9 and R are merged. **Nothing has run on a scope.** What their reports left open is settled here, in the contract files and in tests. **[owner]** marks what a user sees and the owner may want otherwise.
+
+### E1. Undo has one place **[owner]**
+
+In picture 31 "Leave" stands where Undo stands everywhere else. A tap out of habit would leave Focus instead of undoing.
+
+- Undo is at x 964 to 1023 of the head in **every** state. Nothing else ever stands there.
+- Focus has, from left to right: channels 0 to 655, trigger 656 to 785, run state 786 to 843, **Leave 844, Picture 904, Undo 964**.
+- `HeadPicture` and `HeadLeave` are places of `Frame.HeadCells` and are empty outside Focus.
+- Test: `TestUndoHasItsPlaceAlone`, over all states.
+
+### E2. Where targets come from
+
+| What | Place | From |
+|---|---|---|
+| Tabs, keys, dock cells, drawer, list, lane | the same for every value | `LayoutOf(State)`, the `Frame` |
+| Grips: grounds, trigger level, T, cursor flags, zoom window, divider | depends on values | `touchui.GripsOf(&frame, &view, out)` |
+| The mark "2 div hidden" | makes room for the grips | `touchui.CutMark(&frame, grips)` |
+| Traces, rows of a drawer and of a list | depends on what is drawn | the renderer |
+
+`render.TargetsHD` (slice 7) puts them together. Renderer and hit test both use `GripsOf`; neither works out a place again.
+
+- **A grip is 60 x 60 px and always wholly on the plot.** Off the plot it stands at the edge. Grounds are at the left, the trigger's level at the right, T at the top, cursors in time at the bottom above the ruler, cursors in volts one grip's width left of the level.
+- **The grip wins, always. The cut mark moves:** down the plot's edge to the first free place, or beside that column. It never overlaps a grip, so both can be hit in every state (rule T11). The first design had it lying over the level's grip.
+- Two grips at one place: the selected channel's is taken.
+- A saved picture has no grips and no targets.
+
+### E3. Gaps in the layout, closed
+
+| Gap | Now |
+|---|---|
+| No state for the saved picture (32) | `State.Print`. It wins over Focus. Four channel cells of 188 px, then trigger with time and date. No key |
+| Nothing says that a still plot is panned | `State.Panned`. The plot shows the last 804 of 1000 columns, `Frame.From` is 1.96 divisions, the mark stands at the left. **Software draws it on every board**: no way is known to make the FPGA draw from another place. On a slow unit the panned plot is therefore drawn less often |
+| Bars of Zoom and FFT | `Frame.Bar`: 48 px (Zoom), 24 px (FFT, not a target) |
+| Time ruler in a low plot | `Frame.Ruler`: 18 rows at the plot's foot; 0 where the ruler is written on the traces |
+| The notice in Focus, which has no memory cell | `Frame.Notice`: over CH4's cell and the trigger's. Never over a key |
+| One divider for Bus and Measure | `State.SplitRow` is the current workspace's; `HDState.Split` keeps one for each |
+| Rows of a drawer | `touchui.DrawerRows` = 7 of `DrawerRowH` = 61 px under a title of 47. `Control.Height` says how many rows a control takes |
+
+**A fault found:** slice 9 took the still plot's window as 8/10 of the ten divisions. The plot shows 804 of 1000 columns. The strip would have been wrong by 0.4 % of the ten divisions. `View.Window` now comes from `Frame.Seen()`, panned too. Test at the seam: `TestHDTheWindowIsThePlots`.
+
+### E4. Contacts
+
+- `Contact.Began` says that a contact lands with this report. Slice 4 had to guess it from distance and time.
+- A contact that lands while its number is still down: the end was lost. The old gesture **ends** there and keeps its value **[owner]**. The last place known is where the finger was.
+- A contact that moves without having landed gives nothing until it lifts, but it counts for the rule of three.
+- `Recogniser.Reset` cancels what is under way: for "Lock touch" and for a panel that was reset.
+
+### E5. Undo's list
+
+- A step names one setting of one channel ("CH2 position"), because turns join by name.
+- Undo and Redo set the values shown, never "one more".
+- A step whose setting no longer applies: slice 10 sets what it can and says so in the notice.
+
+### E6. Colours
+
+- New token `bus`: slice 9 asked for it and slice 6 did not have it. It is the colour of decoded data. A test asks every colour that a view names from all 40 skins.
+- **[owner]** Dark room with colour-blind traces: all four traces are 15 apart, but CH3 and CH4 have only 2.6 to 2.8 : 1 against the plot. The other choice is 3 : 1 for every trace and 14.2 apart. The first is built.
+- The colours that the FPGA draws with are the design's, not measured. If a unit has the maker's web colours, ten skins fall below a distance of 20 (worst 15.4).
+
+### E7. Reduced readout
+
+- A lease (bus, spectrum, search) still gets samples in every live picture. Slice R did not halve that rate: three readers (`detectWith`, `busFrame` in `ws_bus.go`, `specFrame` in `ws_spectrum.go`) would lose their last result between. To be done with slices 12 and 13, which own those views.
+- Measure takes no lease. On a record of more than 100,000 samples its mean and RMS are worked out from an envelope and are wrong. **Slice 12 has to take a lease for them.**
+- The numbers 100,000, 1 M and 4,000 buckets are to be set by U10.
+
+### Next wave: 7, 10 and 11 together, then 8
+
+**7, 10 and 11 can start at once.** They share no file: 7 is `render/`, 10 is `uimodel/panel/`, 11 is the 800's repository. **8** starts when 7 has committed `hd_text.go` and `hd_icons.go`, which 7 does first. **12 and 13** wait for 7 and 10: they draw with 7's parts and add gestures to 10's table. Then they can run together. **14** needs only 9 and can start at any time.
+
+The rules "For every slice" in section 12 hold, with branch `hd-touch` as it is now. Read sections 18 and 19 first.
+
+| Slice | Owns | Links | Deferral lines it removes |
+|---|---|---|---|
+| **7** Frame, head, dock, plot | `render/hd_frame.go`, `hd_head.go`, `hd_dock.go`, `hd_plot.go`, `hd_text.go`, `hd_icons.go`, `hd_targets.go`, their tests, `render/testdata/hd/` | REQ-DSO-401, -402, -404, -408, -410, -411, -416, -417 | REQ-DSO-411 |
+| **10** Controller | `uimodel/panel/hd_controller.go`, `hd_gestures.go`, `hd_undo.go`, their tests; one branch each in `panel_dispatch.go` and `ws_view.go` | REQ-DSO-403, -405, -406, -407, -408, -417 | none |
+| **11** Board | `hd:app/internal/panel/`, `hd:app/internal/mapengine/`, `hd:app/internal/scopeboard/display.go`, their tests | REQ-HD-017, -018, -019 | REQ-HD-017, -018, -019 |
+| **8** Drawer, keypad | `render/hd_drawer.go`, `hd_keypad.go`, their tests | REQ-DSO-401, -408, -409, -410, -416 | none |
+
+**Nobody touches:** the contract files (`touchui/types.go`, `view.go`, `doc.go`, `grips.go`, `gesture/types.go`, `history/types.go`), `layout.go`, `design/`, `engine/`, `hal/`, the small scopes, `Layout.HD`, any golden of today, `render/shell_alloc_test.go`. Something missing: say so.
+
+#### Slice 7, frame, head, dock, plot
+
+- **Gives** `RenderHD` and `TargetsHD` as in section 12. An `HDTracer` keeps room between pictures, so `RenderHD` becomes a method of a small type that owns one; say what you chose. In `hd_text.go` the text helpers for slices 8, 12 and 13. Commit `hd_text.go` and `hd_icons.go` first.
+- **Requirements.** Every place from `LayoutOf`, `GripsOf`, `CutMark`; every colour from `design.TouchColour(View.Skin, name)`. Do not use `on-*`, `pick-*`, `tab-on`, `pill-sel*`, `nav-*`. Traces with `render/hd_trace.go`, only where `Frame.Traces` is `BySoftware`; else the plane's area stays transparent. Traces are laid out over 10 x `DivPx` columns from the left of the plot, less `From`, and clipped to it. Whatever acts on release over the plot is a `Button`. There is exactly one `Plot` target, with the plot's full rectangle, last in the list.
+- **Tests.** Goldens for scope, drawer still, squeezed and panned, Focus, Print, waiting, no signal, clipping, notice; all 40 skins for two of them; all typefaces for the longest texts ("B − A 277.8 kHz" in the extra cell of 172 px). A reading's size for 0, −385.4 mV, 99.99 kHz, "– Hz" and clipped. Rules T1, T5, T7, T11. Every target at least 47 px, none over another but for grips. At most one allocation for a steady picture.
+- **Not:** what is in a drawer (8), lists and bus lane (12), overview, FFT and mask drawing (13).
+
+#### Slice 10, controller
+
+- **Gives** the way from `gesture.Event` to a setting, a step in `history.New()` and a new `HDState`; the same for keys and knobs.
+- **Requirements.** One `HDState` a controller, used by one goroutine. `HDState.Layout = touchui.LayoutOf`; `HDState.Frame` is the record that is drawn, held by the fan-out's lock during `HDView`. `Tick` every 10 to 20 ms with one clock. Buttons run `hdActs(s, row)[n-1].run(c)`, choices go through `hdFill.option`. Only a `Button` lights on Press; Hold of a button without a meaning for it is its Tap. A tap on `CutMark` turns `Panned` round; closing the drawer ends it. `Reset` when touch is locked. When the trigger source changes, section 7's rule for the level.
+- **Fix with it:** `snapLent` allocates about 1,300 times a call with this scope's profile (`instrument.State.Clone` in `halAnalog` and `halLevels`). REQ-DSO-416 does not hold on a touch picture before that.
+- **Tests.** Each row of the gesture table in section 8. A slow fake board ends on the last value. The picture follows a drag in the next frame. Every change is one step with the right name; undo and redo restore it, 500 random changes long (T8). Three contacts restore the value. Every notice ends as section 7 says. A settings row that the key-and-knob work adds gets a place in `hdPlaces`; `TestHDEveryRowHasOnePlace` fails until it has one.
+- **Not:** `hd_view.go`, `hd_drawers.go`, `hd_values.go` but for faults (say so), drawing, the board's driver.
+
+#### Slice 11, board
+
+- **Gives** contacts that begin and end truly; the plane's layout from `Frame`; `Board.NarrowPlane` and `Board.FastTraces`, both false.
+- **Faults to fix in `hd:app/internal/panel/panel.go`** (read in the code, not run):
+  1. `report`: a slot whose tracking id changes inside one report goes out as a move. Compare the ids; send an end, then a landing.
+  2. The older protocol without slots (`mtReport`): contacts are numbered by their order in a report. When an earlier finger lifts, the next one takes its number and jumps. Match contacts by their place, or give new numbers and end the old ones.
+  3. `SYN_DROPPED` (code 3 of `EV_SYN`) is not handled. Drop what follows up to the next report, read the state of all slots again, end what is gone.
+  4. Slots from `maxContacts` up are put on the last slot and mix two fingers. Ignore them, but count them for the rule of three.
+- **Plane.** `ByFPGA`: 1000 columns, or 804 only with `NarrowPlane`. `BySoftware`: the plane is blanked. Plane and picture change in the same displayed frame, or the plane is blank until they agree. **While `NarrowPlane` is false no code outside `hdcheck` writes 804 to MAP `0x0C4`**; a test holds that.
+- **Tests.** A recorded event stream for each of the four faults. A register trace in the simulator for: open and close a drawer, change to a light skin, Focus on and off, the order of writes. An end after a report was lost.
+- **Not:** setting either fact to true; registers that the map does not document; anything on a real scope.
+
+#### Slice 8, drawer and keypad
+
+- **Gives** the drawing of any `touchui.Drawer` and of the keypad, and their targets for `TargetsHD`.
+- **Requirements.** Rows from `DrawerTitleH`, `DrawerRowH` and `Control.Height`. The meaning of each `ControlKind` is in the comment of `touchui.Control`: options of an Action are buttons, an empty option keeps its place, a Text without a label is empty. A list and an underlined value are `Grip` areas, because they slide.
+- **Tests.** One golden for each `ControlKind` in all its states, on, off, greyed with its reason. Every page of every drawer that `HDView` can give fits, in every typeface. Targets as in 7. At most one allocation for a steady picture.
+- **Not:** what a button does (10).
+
+#### After that: 12 and 13
+
+As in section 12, with these additions. **12** takes the lease for Measure's mean and RMS, fills `View.Bus`' cells, `BusList.Cells`, and gives the bus threshold a row (none exists). **13** adds the FFT marker's grip and fills `MaskTest.FailedAt`. Whichever of the two touches `ws_bus.go` (12) or `ws_spectrum.go` (13) makes those readers keep their last result.
+
+### Still unproven on a unit
+
+The nine points at the end of section 18, and:
+
+10. The colours the FPGA draws the four traces with.
+11. Whether the plane can be drawn from another place in the record. The design does without.
+12. Slice R's three numbers, and whether the compressor keeps extremes.
+13. The four touch driver faults: read in the code; no panel has shown them.
