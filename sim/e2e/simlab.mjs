@@ -75,18 +75,6 @@ async function turn(page, k, n) {
     if (!r.ok()) throw new Error(`knob ${k}: ${r.status()} ${await r.text()}`);
   }
 }
-// closeSheet closes the LCD's sheet with the panel's keys: a channel key
-// on its own tab closes it (another channel key first turns to that
-// channel's tab).
-async function closeSheet(page) {
-  for (let i = 0; i < 3; i++) {
-    const m = await panelModel();
-    if (m.Mode !== "sheet") return;
-    await press(page, /^ch[1-4]$/.test(m.Sheet.Tab) ? m.Sheet.Tab : "ch1");
-    await until(async () => (await panelModel()).Seq !== m.Seq, 10000, "the LCD model never moved").catch(() => {});
-  }
-}
-
 // scpiFreq is channel ch's frequency as the app measures it.
 async function scpiFreq(ch) {
   await scpi(`:MEASure:SIMPle:SOURce C${ch}`);
@@ -166,15 +154,15 @@ export const steps = [
     t.ok(!!lit, `the drawn CH2 key is lit (${lit})`);
     // spec 08 §6.3: only the selected channel's lamp lights
     t.known("one-channel-lamp", lit && !lit.includes("ch1"), `with C1 and C2 on and C2 selected the lit channel keys are ${lit}`);
-    // CH2 again on its own sheet: spec 08 §4.4 toggles the channel off; the
-    // app's panel closes the sheet and keeps the channel
-    const m1 = await panelModel();
-    t.ok(m1.Mode === "sheet" && m1.Sheet.Tab === "ch2", `CH2 opened its sheet (${m1.Mode} ${m1.Sheet.Tab})`);
-    await press(page, "ch2");
-    const m2 = await until(async () => { const m = await panelModel(); return m.Mode !== "sheet" || m.Sheet.Tab !== "ch2" ? m : null; }, 15000, "CH2 again changed nothing").catch(() => null);
-    t.ok(!!m2, `CH2 again left its sheet (${m2?.Mode})`);
-    t.known("chan-key-toggles", !(await chOn(2)), `CH2 again with its sheet shown: C2 ${(await chOn(2)) ? "stays on" : "off"}, LCD ${m2?.Mode}`);
-    await closeSheet(page);
+    // CH2 again, now selected, opens its drawer beside the plot; once more
+    // closes it. The channel stays on.
+    const plain = await fb0(page);
+    for (const [what, open] of [["opened its drawer", true], ["closed it", false]]) {
+      await press(page, "ch2");
+      const n = await until(async () => { const d = await differs(page, plain, await fb0(page)); return (d > 20000) === open ? d + 1 : null; }, 15000, "").catch(() => 0);
+      t.ok(n > 0, `CH2 again ${what}: ${n - 1} pixels of fb0 differ from the plain screen`);
+    }
+    t.ok(await chOn(2), "C2 stays on");
     await scpi("C2:TRA OFF");
     const off = await until(async () => !(await chOn(2)) && !lcdShown(await panelModel(), 2), 15000, "C2 never went off").catch((e) => e.message);
     t.ok(off === true, `C2 off again in SCPI and the LCD model (${off})`);
@@ -191,9 +179,7 @@ export const steps = [
     // spec 07 §7.1: a SCPI V/div change selects that channel. C2 selected
     // by its key, then C1's V/div over SCPI: which one does the knob move?
     await scpi("C1:TRA ON");
-    await closeSheet(page);
     await press(page, "ch2");
-    await closeSheet(page);
     await scpi("C2:VDIV 1.00E+00");
     await scpi("C1:VDIV 2.00E-01");
     await until(async () => rel(await scpiNum("C1:VDIV?"), 0.2) && rel(await scpiNum("C2:VDIV?"), 1), 10000, "V/div not set");
@@ -202,9 +188,8 @@ export const steps = [
     t.known("scpi-selects", moved === "C1", `after CH2's key and C1:VDIV over SCPI the V-scale knob moved ${moved}`);
     await scpi("C2:TRA OFF");
     lap("SCPI selection checked");
-    // C1 selected by its key: its sheet opens, the knob moves its V/div
+    // C1 selected by its key: the knob moves its V/div
     await press(page, "ch1");
-    await until(async () => (await panelModel()).Sheet.Tab === "ch1", 10000, "CH1 opened no sheet");
     await scpi("C1:VDIV 2.00E-01");
     await until(async () => rel(await scpiNum("C1:VDIV?"), 0.2) && rel(await webVdiv(f, 1), 0.2), 15000, "C1 never read 200 mV/div");
     lap("C1 selected at 200 mV/div");
@@ -227,23 +212,16 @@ export const steps = [
     await turn(page, "vscale", -1);
     const v2 = await until(async () => { const v = await scpiNum("C1:VDIV?"); return rel(v, v0) ? v : null; }, 15000, "V/div did not come back").catch(() => NaN);
     t.ok(rel(v2, v0), `V-scale −1: back to ${v2} V/div`);
-    await closeSheet(page);
   } },
 
   { id: "L6", name: "the H-scale knob: s/div moves, SCPI and the web UI agree, and back", run: async (t) => {
     const { page } = t;
     const f = await webFrame(page);
-    await closeSheet(page);
     await scpi("TDIV 1.00E-06");
     await until(async () => rel(await scpiNum("TDIV?"), 1e-6) && rel(await webTdiv(f), 1e-6), 15000, "s/div never read 1 µs");
-    // the workspace, no sheet: a channel key's sheet takes the knob
-    const p0 = await panelModel();
-    t.info(`LCD mode ${p0.Mode}, sheet ${p0.Sheet.Open ? p0.Sheet.Tab : "closed"}`);
     await turn(page, "hscale", 1);
     const t1 = await until(async () => { const v = await scpiNum("TDIV?"); return v && !rel(v, 1e-6) ? v : null; }, 15000, "s/div did not move").catch(() => 1e-6);
-    const p1 = await panelModel();
-    if (p0.Mode === "workspace") t.ok(!rel(t1, 1e-6), `H-scale +1 in the workspace: 1e-6 → ${t1} s/div`);
-    else t.known("hscale-in-sheet", !rel(t1, 1e-6), `H-scale +1 with the ${p0.Sheet.Tab} sheet open: s/div ${t1}, sheet tab ${p0.Sheet.Tab} → ${p1.Sheet.Tab}`);
+    t.ok(!rel(t1, 1e-6), `H-scale +1: 1e-6 → ${t1} s/div`);
     if (!rel(t1, 1e-6)) {
       const w = await until(async () => { const v = await webTdiv(f); return rel(v, t1) ? v : null; }, 10000, "web s/div").catch(() => NaN);
       t.ok(rel(w, t1), `the web UI reads ${w} s/div`);
@@ -254,18 +232,17 @@ export const steps = [
     }
   } },
 
-  { id: "L7", name: "H-scale with a channel sheet open", run: async (t) => {
+  { id: "L7", name: "H-scale with a channel's drawer open", run: async (t) => {
     const { page } = t;
     await scpi("C3:TRA OFF");
     await scpi("TDIV 1.00E-06");
-    await press(page, "ch3"); // C3 on, its sheet open
-    const p = await until(async () => { const m = await panelModel(); return m.Mode === "sheet" ? m : null; }, 10000, "CH3 opened no sheet").catch(() => null);
-    t.ok(!!p, `CH3 opened its sheet (${p?.Sheet?.Tab})`);
+    await press(page, "ch3"); // C3 on and selected
+    await until(() => chOn(3), 15000, "C3 never on");
+    await press(page, "ch3"); // its drawer
     await turn(page, "hscale", 1);
-    const moved = await until(async () => !rel(await scpiNum("TDIV?"), 1e-6), 8000, "").catch(() => false);
-    const p2 = await panelModel();
-    t.known("hscale-in-sheet", moved, `H-scale +1 with the ${p?.Sheet?.Tab} sheet open: s/div ${await scpiNum("TDIV?")}, sheet tab ${p2.Sheet.Tab}, mode ${p2.Mode}`);
-    await closeSheet(page);
+    const moved = await until(async () => !rel(await scpiNum("TDIV?"), 1e-6), 15000, "").catch(() => false);
+    t.ok(moved, `H-scale +1 beside the drawer: s/div ${await scpiNum("TDIV?")}`);
+    await press(page, "ch3"); // closed again
     await scpi("C3:TRA OFF");
     await scpi("TDIV 1.00E-06");
   } },

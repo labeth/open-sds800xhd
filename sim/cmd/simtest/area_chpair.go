@@ -88,11 +88,7 @@ func chpairHost(ctx context.Context, dir string) {
 			return
 		}
 	}
-	if u.panel().Mode != modeWorkspace {
-		u.ctl(keyMenu)
-		u.until(func() bool { return u.panel().Mode == modeWorkspace })
-	}
-	u.ctl(keyMeas)
+	u.ctl(keyMeas) // the Measure workspace
 	var freq, pkpk uimodel.RowModel
 	ok = u.until(func() bool {
 		freq, _ = u.sheetRow("meas.freq")

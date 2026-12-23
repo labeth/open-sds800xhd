@@ -51,11 +51,7 @@ func uiAnyChannel(u *uiRig) {
 	h.check("bode-rows-read", ref.Text == "C3" && dut.Text == "C4", "the sheet's Bode rows: ref %q, DUT %q", ref.Text, dut.Text)
 	_ = u.post("/api/set", `{"control":"bodemode","value":0,"lo":2,"hi":3}`, &arm) // disarmed again; its reply is not checked
 
-	// X-Y of C3 against C4, on the workspace (no sheet over the plot)
-	if u.panel().Mode != modeWorkspace {
-		u.ctl(keyMenu)
-		u.until(func() bool { return u.panel().Mode == modeWorkspace })
-	}
+	// X-Y of C3 against C4
 	ytImg, _ := u.shot("ui-yt.png")
 	rx, ry := u.setRow("view.xy_x", 2), u.setRow("view.xy_y", 3)
 	rv := u.setRow("view.view", 1)

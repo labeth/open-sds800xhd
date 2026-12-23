@@ -20,32 +20,26 @@ import (
 
 const touchGUIFile = "touchgui-host.txt"
 
-// The touchgui area: the touch layout behind its switch. The same fingers
-// touch the same places of the app twice, as it ships and with the switch on.
-// As it ships the plane's registers are left alone; with the switch on they
-// are written as the layout needs, 804 columns never.
+// The touchgui area: fingers, keys and knobs on the scope's screen as one
+// would use them. The plane's registers are written as the layout needs, 804
+// columns never.
 // TRLC-LINKS: REQ-HD-014, REQ-HD-017, REQ-HD-018, REQ-HD-019
 func init() {
 	register(area{
-		name: "touchgui", title: "the touch layout: switched off nothing changes, switched on the plane follows it",
+		name: "touchgui", title: "the screen under fingers: the settings, and the plane under the picture",
 		runs: func(e *env) []harness.Spec {
-			run := func(name, boot string, on bool) harness.Spec {
-				return harness.Spec{
-					Name: e.prefix + name, Secs: 240, SimdArgs: signals, Ports: true,
-					App: e.app, Hook: e.hook, GuestBoot: filepath.Join(e.root, "sim", boot),
-					Host: func(ctx context.Context, dir string) { touchGUIHost(ctx, dir, on) },
-				}
-			}
-			return []harness.Spec{run("touchgui-off", "guest-boot.sh", false), run("touchgui-on", "guest-boot-touch.sh", true)}
+			return []harness.Spec{{
+				Name: e.prefix + "touchgui", Secs: 240, SimdArgs: signals, Ports: true,
+				App: e.app, Hook: e.hook, GuestBoot: e.guestBoot, Host: touchGUIHost,
+			}}
 		},
 		check: func(_ *env, runs []*harness.Run) []harness.Result {
-			return append(checkTouchGUI(runs[0], false), checkTouchGUI(runs[1], true)...)
+			return checkTouchGUI(runs[0])
 		},
 	})
 }
 
-// touchGUIStep is one thing done to the scope, and what comes of it with the
-// layout on: what is written to MAP 0x0FF, where the plane shows through, and a
+// touchGUIStep is one thing done to the scope, and what comes of it: what is written to MAP 0x0FF, where the plane shows through, and a
 // setting read over SCPI.
 type touchGUIStep struct {
 	name  string
@@ -112,6 +106,9 @@ var touchGUISteps = []touchGUIStep{
 		u.tapAt(image.Pt(400, 420))
 	}, []int{1}, false, 1024, "", 0},
 	{"focus-left", tapping(871, 25), []int{0}, true, 1019, "", 0},
+	// Two fingers part along the time axis: the time/div gets finer.
+	{"pinch", func(u *uiRig) { u.touchpath(10, [4]int{480, 300, 350, 300}, [4]int{540, 300, 670, 300}) }, nil, true, 1019, "TDIV?", 0},
+	{"pinch-undone", tapping(994, 25), nil, true, 1019, "", 0},
 	{"locked", func(u *uiRig) { // Tools stay closed
 		pressing(keyTouch)(u)
 		tapping(976, 565)(u)
@@ -127,7 +124,7 @@ func touchMark(name string) string { return "touchgui: " + name + "." }
 
 // touchGUIHost makes the steps and looks at fb0 after each.
 // TRLC-LINKS: REQ-HD-014, REQ-HD-018, REQ-HD-019
-func touchGUIHost(ctx context.Context, dir string, on bool) {
+func touchGUIHost(ctx context.Context, dir string) {
 	f, err := os.Create(filepath.Join(dir, touchGUIFile)) //nolint:gosec // G304: the run's own directory
 	if err != nil {
 		return
@@ -138,13 +135,13 @@ func touchGUIHost(ctx context.Context, dir string, on bool) {
 		return
 	}
 	time.Sleep(5 * time.Second) // the first records and pictures
-	u.look("start", on, true, 1019)
+	u.look("start", true, 1019)
 	for _, s := range touchGUISteps {
 		u.ctl("mark " + touchMark(s.name))
 		s.do(u)
 		time.Sleep(3 * time.Second)
-		u.look(s.name, on, s.plane, s.left)
-		if on && s.ask != "" {
+		u.look(s.name, s.plane, s.left)
+		if s.ask != "" {
 			got, ok := u.scpiUntil(s.ask, func(r string) bool {
 				v, err := strconv.ParseFloat(strings.TrimSpace(strings.TrimRight(r, "V")), 64)
 				return err == nil && math.Abs(v-s.want) < .03
@@ -156,24 +153,22 @@ func touchGUIHost(ctx context.Context, dir string, on bool) {
 }
 
 // look dumps fb0 and keeps the page's picture of the screen, traces and all.
-// With the layout on it checks where the plane shows through: most of the plot
-// up to column left, less what stands on it, and nothing else.
+// The plane is to show through most of the plot up to column left, less what
+// stands on it, and nothing else.
 // TRLC-LINKS: REQ-HD-014, REQ-HD-018
-func (u *uiRig) look(name string, on, plane bool, left int) {
+func (u *uiRig) look(name string, plane bool, left int) {
 	img, rep := u.shot("touchgui-" + name + ".png")
-	if on {
-		pic, err := u.screenPNG(filepath.Join(u.dir, "shots", "screen-"+name+".png"))
-		holes := 0
-		if err == nil {
-			for i := 3; i < len(pic.Pix); i += 4 {
-				if pic.Pix[i] != 0xFF {
-					holes++
-				}
+	pic, err := u.screenPNG(filepath.Join(u.dir, "shots", "screen-"+name+".png"))
+	holes := 0
+	if err == nil {
+		for i := 3; i < len(pic.Pix); i += 4 {
+			if pic.Pix[i] != 0xFF {
+				holes++
 			}
 		}
-		u.h.check(name+"-screen", err == nil && holes == 0, "the page's picture, traces and all: %v, %d pixels left out", err, holes)
 	}
-	if !u.h.check(name+"-shot", img != nil, "fb0 dumped: %s", rep) || !on {
+	u.h.check(name+"-screen", err == nil && holes == 0, "the page's picture, traces and all: %v, %d pixels left out", err, holes)
+	if !u.h.check(name+"-shot", img != nil, "fb0 dumped: %s", rep) {
 		return
 	}
 	plot := image.Rect(19, 50, left, 530)
@@ -196,18 +191,13 @@ func (u *uiRig) look(name string, on, plane bool, left int) {
 
 // checkTouchGUI checks the writes to the plane's registers of one run.
 // TRLC-LINKS: REQ-HD-014, REQ-HD-017, REQ-HD-018
-func checkTouchGUI(r *harness.Run, on bool) []harness.Result {
-	name := map[bool]string{false: "off/", true: "on/"}[on]
-	var res []harness.Result
-	for _, h := range hostResultsOf(r, "touchgui", touchGUIFile) {
-		h.Case = name + h.Case
-		res = append(res, h)
-	}
+func checkTouchGUI(r *harness.Run) []harness.Result {
+	res := hostResultsOf(r, "touchgui", touchGUIFile)
 	if r.Log == nil {
-		return append(res, harness.Fail("touchgui", name+"log", "no device model log"))
+		return append(res, harness.Fail("touchgui", "log", "no device model log"))
 	}
 	add := func(c string, ok bool, format string, a ...any) {
-		res = append(res, harness.Result{Area: "touchgui", Case: name + c, Pass: ok, Detail: fmt.Sprintf(format, a...)})
+		res = append(res, harness.Result{Area: "touchgui", Case: c, Pass: ok, Detail: fmt.Sprintf(format, a...)})
 	}
 	valuesOf := func(ws []harness.RegWrite, idx int) (out []int) {
 		for _, w := range ws {
@@ -220,20 +210,9 @@ func checkTouchGUI(r *harness.Run, on bool) []harness.Result {
 	all := mapWrites(r.Log.Events)
 	add("no-narrow-plane", !slices.Contains(valuesOf(all, 0x0C4), 804), "MAP 0x0C4: %v", valuesOf(all, 0x0C4))
 	for _, s := range touchGUISteps {
-		want := s.blank
-		if !on {
-			want = nil
-		}
 		ws := mapWrites(r.Log.Window(touchMark(s.name), "touchgui: "))
 		blank, cols := valuesOf(ws, 0x0FF), valuesOf(ws, 0x0C4)
-		add("writes-"+s.name, slices.Equal(blank, want) && len(cols) == 0, "MAP 0x0FF %v, want %v; 0x0C4 %v", blank, want, cols)
+		add("writes-"+s.name, slices.Equal(blank, s.blank) && len(cols) == 0, "MAP 0x0FF %v, want %v; 0x0C4 %v", blank, s.blank, cols)
 	}
-	logs, _ := filepath.Glob(r.File("usr/open/log/app*.log"))
-	said := strings.Contains(r.Console, "touch layout on")
-	for _, l := range logs {
-		b, _ := os.ReadFile(l) //nolint:gosec // G304: the run's own log
-		said = said || strings.Contains(string(b), "touch layout on")
-	}
-	add("switch", said == on, "the app says that the touch layout is on: %v", said)
 	return res
 }

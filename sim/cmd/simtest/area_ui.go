@@ -24,19 +24,16 @@ import (
 )
 
 // The ui area runs the app with the core's on-device UI: the host presses
-// the panel's keys, turns its knobs and touches the screen through the
+// the panel's keys and turns its knobs through the
 // simulator's control socket, dumps fb0 after each step, and checks that
 // the UI model moved as the CML's does (workspace, sheet, tab, run state),
 // that the UI layer leaves the waveform plane transparent and draws the
 // rest, and that what a key or knob set reached the board and reads the
 // same over SCPI and the web.
 func init() {
-	register(appHostArea("ui", "on-device UI: keys, knobs, touch, fb0, settings reach the board", 420, uiSignals, uiHostFile,
+	register(appHostArea("ui", "on-device UI: keys, knobs, fb0, settings reach the board", 420, uiSignals, uiHostFile,
 		func(ctx context.Context, dir string) { uiHost(ctx, dir) }))
 }
-
-// modeWorkspace is the UI model's mode with no sheet or picker open.
-const modeWorkspace = "workspace"
 
 // uiHostFile is where the host's checks of the ui run land.
 const uiHostFile = "ui-host.txt"
@@ -229,6 +226,13 @@ const (
 	knobHcw   = "key 2 0 1" // horizontal scale, a step
 )
 
+// drawerOpen reports whether something stands over the right part of the
+// plot of Scope, where the plane shows through else.
+func (u *uiRig) drawerOpen(shot string) bool {
+	img, _ := u.shot(shot)
+	return img != nil && img.NRGBAAt(900, 300).A == 0xFF
+}
+
 // uiHost runs the host's side of the ui area.
 func uiHost(ctx context.Context, dir string) {
 	f, err := os.Create(filepath.Join(dir, uiHostFile)) //nolint:gosec // G304: the run's own directory
@@ -242,7 +246,7 @@ func uiHost(ctx context.Context, dir string) {
 		return
 	}
 	st := u.panel()
-	h.check("start", st.Workspace == "SCOPE" && st.Mode == modeWorkspace, "the UI starts in %s, %s", st.Workspace, st.Mode)
+	h.check("start", st.Workspace == "SCOPE", "the UI starts in %s", st.Workspace)
 
 	// fb0: the UI drawn around the waveform plane, the plane transparent
 	img, rep := u.shot("ui-scope.png")
@@ -251,17 +255,12 @@ func uiHost(ctx context.Context, dir string) {
 		h.check("fb0-plane", inside == 0 && outside == 0xFF, "the plane's centre alpha %d, the UI's corner alpha %d", inside, outside)
 	}
 
-	// MENU opens the workspace's sheet; S/DIV turns its tab; MENU closes it
+	// MENU opens Tools beside the plot and closes it: the plane shows through
+	// the plot that is left
 	u.ctl(keyMenu)
-	h.check("menu-sheet", u.until(func() bool { s := u.panel(); return s.Mode == "sheet" && s.Sheet.Open }), "MENU opened %+v", u.panel().Sheet.Tab)
-	tab := u.panel().Sheet.Tab
-	sheetImg, _ := u.shot("ui-sheet.png")
-	changed := differs(img, sheetImg)
-	h.check("fb0-sheet", changed > 1000, "the sheet changed %d pixels of fb0", changed)
-	u.ctl(knobHcw)
-	h.check("sheet-tab", u.until(func() bool { return u.panel().Sheet.Tab != tab }), "S/DIV in the sheet: tab %s to %s", tab, u.panel().Sheet.Tab)
+	h.check("menu-opens", u.until(func() bool { return u.drawerOpen("ui-tools.png") }), "MENU covers the plot's right part with a drawer")
 	u.ctl(keyMenu)
-	h.check("menu-close", u.until(func() bool { return u.panel().Mode == modeWorkspace }), "MENU again: %s", u.panel().Mode)
+	h.check("menu-closes", u.until(func() bool { return !u.drawerOpen("ui-closed.png") }), "MENU again: the plane is back")
 
 	// the knobs reach the board: time/div and C1's V/div, read over SCPI and the web
 	tdiv0 := u.status()["tdiv_set_s"]
@@ -283,14 +282,6 @@ func uiHost(ctx context.Context, dir string) {
 	u.ctl(keyRun)
 	h.check("run", u.until(func() bool { return running(u.status()) }), "RUN/STOP runs again: %v", u.status()["running"])
 
-	// the touch-first layout: the touch bar, the readouts, a row's
-	// controls and the gestures on the waveform
-	if u.panel().Mode != modeWorkspace { // CH1's key opened its sheet: MENU closes it
-		u.ctl(keyMenu)
-		u.until(func() bool { return u.panel().Mode == modeWorkspace })
-	}
-	uiTouch(u)
-
 	// the web's sheets are the same rows
 	var sheets uimodel.SheetsModel
 	err = u.get("/api/sheets", &sheets)
@@ -305,20 +296,14 @@ func uiHost(ctx context.Context, dir string) {
 }
 
 // uiChannelsPastTwo checks C3 and C4 on the UI: CH3's key switches C3 on
-// and opens its tab, the shared vertical knob then turns C3's V/div, the
+// and selects it, the shared vertical knob then turns C3's V/div, the
 // web's sheets have both channels' tabs and set C4, and SCPI reads what the
 // UI and the web set.
 func uiChannelsPastTwo(u *uiRig) {
 	h := u.h
-	if u.panel().Mode != modeWorkspace {
-		u.ctl(keyMenu)
-		u.until(func() bool { return u.panel().Mode == modeWorkspace })
-	}
 	_, _ = scpiQuery(u.ctx, "C3:TRA OFF") // the key switches it on (a run may start with it on, as the last one left it)
 	u.ctl(keyCh3)
-	h.check("ch3-key", u.until(func() bool { s := u.panel(); return s.Sheet.Open && s.Sheet.Tab == "ch3" }), "CH3's key: sheet %+v", u.panel().Sheet.Tab)
-	on, _ := u.sheetRow("ch3.on")
-	h.check("ch3-on", on.Text == "On", "C3 switched on by its key: %q", on.Text)
+	h.check("ch3-key", u.until(func() bool { on, _ := u.sheetRow("ch3.on"); return on.Text == "On" }), "C3 switched on by its key")
 	c0, _ := scpiQuery(u.ctx, "C3:VDIV?")
 	u.ctl(knobVcw)
 	c1, ok := u.scpiUntil("C3:VDIV?", func(r string) bool { return r != c0 && r != "" })
@@ -353,11 +338,7 @@ func uiTwelveBitAnalysis(u *uiRig) {
 			return
 		}
 	}
-	if u.panel().Mode != modeWorkspace {
-		u.ctl(keyMenu)
-		u.until(func() bool { return u.panel().Mode == modeWorkspace })
-	}
-	u.ctl(keyMeas) // the MEAS tab: its rows carry the live values
+	u.ctl(keyMeas) // the Measure workspace
 	var freq, pkpk uimodel.RowModel
 	ok = u.until(func() bool {
 		freq, _ = u.sheetRow("meas.freq")

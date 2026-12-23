@@ -21,19 +21,19 @@ import (
 
 const touchWalkFile = "touchwalk-host.txt"
 
-// The touchwalk area, in runs that the simulator's five minutes hold: with the touch layout on, fingers open every workspace,
-// every drawer and every trigger type; each is kept as a picture to look at,
-// and what a finger set is read back.
+// The touchwalk area, in runs that the simulator's five minutes hold: fingers
+// open every workspace, every drawer and every trigger type; each is kept as a
+// picture to look at, and what a finger set is read back.
 // TRLC-LINKS: REQ-HD-014, REQ-HD-017, REQ-HD-018
 func init() {
 	register(area{
-		name: "touchwalk", title: "the touch layout: every workspace, drawer and trigger type by finger",
+		name: "touchwalk", title: "every workspace, drawer and trigger type by finger",
 		runs: func(e *env) []harness.Spec {
 			run := func(name string, walk func(w *touchWalk)) harness.Spec {
 				ctx, done := context.WithCancel(context.Background()) // a walk that is done ends its run
 				return harness.Spec{
 					Name: e.prefix + name, Secs: 300, SimdArgs: uiSignals, Ports: true, Ctx: ctx,
-					App: e.app, Hook: e.hook, GuestBoot: filepath.Join(e.root, "sim", "guest-boot-touch.sh"),
+					App: e.app, Hook: e.hook, GuestBoot: e.guestBoot,
 					Host: func(ctx context.Context, dir string) {
 						defer done()
 						touchWalkHost(ctx, dir, walk)
