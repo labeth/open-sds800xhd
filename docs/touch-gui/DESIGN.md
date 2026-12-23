@@ -1550,3 +1550,7 @@ Without another way are only: the scroll place of a list (Navigate's arrows move
 ### I5. What the earlier interface drew and this one does not
 
 X-Y, Spectrogram, Bode and Sound have no picture on the scope's screen; the web page draws them. This is open work, not a decision to do without.
+
+### I6. A record of another time/div
+
+After a change of the time/div, on a held record or until the first new one is there, the record is stretched about the trigger, so that it stands where the axis says. The FPGA cannot do that, so software draws until records come steadily again; then the plane is back. (Found on the demo: at 1 s/div a 1 kHz square stood ten seconds long under an axis of seconds.)
