@@ -39,9 +39,10 @@ func (b *Board) TouchFacts() touchui.Board { return b.facts }
 func (b *Board) HasPlane() bool { return b.eng != nil && b.open == nil }
 
 // TakeContacts gives the touch screen's fingers as contacts and takes them
-// out of the input events. Call it before the bring-up.
+// out of the input events, which then have every key, those the F-key interface
+// has no job for under the panel's own name. Call it before the bring-up.
 // TRLC-LINKS: REQ-HD-019
-func (b *Board) TakeContacts() { b.ui.takeContacts = true }
+func (b *Board) TakeContacts() { b.ui.takeContacts, b.ui.names.all = true, true }
 
 // Contacts are the fingers' news; nil without TakeContacts and before the
 // bring-up.
@@ -123,7 +124,7 @@ func (s *TouchScreen) Canvas() *render.Image32 { return s.img }
 // Begin gives the canvas for a picture of frame f. Where the FPGA draws the
 // traces the plot is transparent and Under is its place; else Under is empty.
 // TRLC-LINKS: REQ-HD-018
-func (s *TouchScreen) Begin(f *touchui.Frame) *render.Image32 {
+func (s *TouchScreen) Begin(f *touchui.Frame) render.Canvas {
 	s.img.SetUnder(image.Rectangle{})
 	if shape, err := shapeOf(f); err == nil && !shape.hidden {
 		s.img.SetUnder(f.Plot)
@@ -156,6 +157,20 @@ func (s *TouchScreen) Blank() {
 	s.img.Fill(render.Color(0xff000000))
 	s.present(planeShape{hidden: true})
 }
+
+// Light switches the panel's light.
+// TRLC-LINKS: REQ-HD-018
+func (s *TouchScreen) Light(on bool) error {
+	level := 0.0
+	if on {
+		level = 1
+	}
+	return s.b.Display().Backlight(level)
+}
+
+// Plane reports whether an FPGA draws traces under the picture.
+// TRLC-LINKS: REQ-HD-018
+func (s *TouchScreen) Plane() bool { return s.b.HasPlane() }
 
 // present is the order of it all.
 // TRLC-LINKS: REQ-HD-018

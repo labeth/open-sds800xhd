@@ -46,7 +46,7 @@ func Run() int {
 	version := platform.VersionPrefix() + "." + appVersion
 	o := options(b, log, version)
 	if touchAsked() {
-		touchOptions(&o, b, log, ctx.Done())
+		touchOptions(&o, b, log)
 	}
 	err = scopeapp.Run(ctx, b, o)
 	if err != nil {

@@ -35,11 +35,13 @@ var panelKnobs = map[string]string{
 // key was pressed last.
 type names struct {
 	mu  sync.Mutex
-	sel int // the channel the vertical knobs act on
+	sel int  // the channel the vertical knobs act on
+	all bool // the touch layout is on: it has a job for every key
 }
 
 // translate is ev under the UI model's names, ok false for a key or knob it
-// has none for (the digital and navigation keys).
+// has none for (the digital and navigation keys; with the touch layout there is
+// none such).
 func (n *names) translate(ev hal.InputEvent) (hal.InputEvent, bool) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -58,8 +60,10 @@ func (n *names) translate(ev hal.InputEvent) (hal.InputEvent, bool) {
 			return ev, true
 		}
 		k, ok := panelKeys[ev.Key]
-		ev.Key = k
-		return ev, ok
+		if ok || !n.all {
+			ev.Key = k
+		}
+		return ev, ok || n.all
 	case hal.KnobEvent:
 		switch ev.Knob {
 		case "vscale":

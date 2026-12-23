@@ -126,7 +126,8 @@ func (r *planeRig) show(name string, st touchui.State) []string {
 	r.log, r.seen = nil, name
 	r.next, _ = shapeOf(&f)
 	for i := 0; ; i++ {
-		img := r.s.Begin(&f)
+		r.s.Begin(&f)
+		img := r.s.Canvas()
 		if under := img.Under(); (under == f.Plot) != (f.Traces == touchui.ByFPGA) || f.Traces != touchui.ByFPGA && !under.Empty() {
 			r.t.Fatalf("%s: the plane shows through %v, the plot is %v drawn by %d", name, under, f.Plot, f.Traces)
 		}
