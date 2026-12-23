@@ -457,7 +457,7 @@ func (d *dialect) setTrigType(c *core.Call) error {
 				d.trig.videoLevelSet = true
 			}
 		}
-		s.Trigger.Type = t
+		s.ChooseTrigType(t)
 		return nil
 	})
 }
