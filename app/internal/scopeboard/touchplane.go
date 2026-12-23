@@ -39,10 +39,10 @@ func (b *Board) TouchFacts() touchui.Board { return b.facts }
 func (b *Board) HasPlane() bool { return b.eng != nil && b.open == nil }
 
 // TakeContacts gives the touch screen's fingers as contacts and takes them
-// out of the input events, which then have every key, those the F-key interface
-// has no job for under the panel's own name. Call it before the bring-up.
+// out of the input events. Call it before the bring-up; the unit check, which
+// reads events, does not.
 // TRLC-LINKS: REQ-HD-019
-func (b *Board) TakeContacts() { b.ui.takeContacts, b.ui.names.all = true, true }
+func (b *Board) TakeContacts() { b.ui.takeContacts = true }
 
 // Contacts are the fingers' news; nil without TakeContacts and before the
 // bring-up.

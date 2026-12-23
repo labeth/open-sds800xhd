@@ -31,8 +31,9 @@ const (
 type evdev interface {
 	// Read waits for events and reads whole ones.
 	Read(b []byte) (int, error)
-	// Ready reports whether a Read would not wait.
-	Ready() bool
+	// Wait waits up to d for events, and reports whether a Read would give
+	// some, or its error, at once.
+	Wait(d time.Duration) bool
 	// Ioctl makes request req with b as its argument.
 	Ioctl(req uint32, b []int32) error
 }
@@ -45,24 +46,27 @@ type node int
 func (n node) Read(b []byte) (int, error) {
 	for {
 		c, err := syscall.Read(int(n), b)
-		if errors.Is(err, syscall.EINTR) || errors.Is(err, syscall.EAGAIN) {
+		switch {
+		case errors.Is(err, syscall.EINTR):
 			continue
+		case errors.Is(err, syscall.EAGAIN): // nothing there after all
+			return 0, nil
 		}
 		return c, err
 	}
 }
 
-// Ready is poll(2) without waiting.
+// Wait is poll(2). A device that is gone counts as ready: Read says why.
 // TRLC-LINKS: REQ-HD-019
-func (n node) Ready() bool {
+func (n node) Wait(d time.Duration) bool {
 	fds := struct {
 		fd      int32
 		ev, rev int16
 	}{fd: int32(n), ev: 1} //nolint:gosec // G115: a file descriptor is an int32; 1 is POLLIN
-	var now syscall.Timespec
+	till := syscall.NsecToTimespec(int64(max(d, 0)))
 	//nolint:gosec // G103: ppoll takes a struct pollfd and a timespec
-	c, _, e := syscall.Syscall6(syscall.SYS_PPOLL, uintptr(unsafe.Pointer(&fds)), 1, uintptr(unsafe.Pointer(&now)), 0, 0, 0)
-	return e == 0 && c == 1 && fds.rev&1 != 0
+	c, _, e := syscall.Syscall6(syscall.SYS_PPOLL, uintptr(unsafe.Pointer(&fds)), 1, uintptr(unsafe.Pointer(&till)), 0, 0, 0)
+	return e == 0 && c == 1 && fds.rev != 0
 }
 
 // Ioctl is ioctl(2).
@@ -104,6 +108,9 @@ type touchReader struct {
 	s     *touchState
 	reads bool // the driver's state was just read: what this buffer still has is older
 
+	heard time.Time              // the last event
+	spoke [maxContacts]time.Time // when each contact that is down was last told
+
 	buf  [64 * eventLen]byte
 	junk [64 * eventLen]byte
 	abs  [1 + maxSlots]int32
@@ -120,28 +127,93 @@ func newTouchReader(dev evdev, q *Contacts, landed func()) *touchReader {
 	r.abs[0] = clockMonotonic
 	_ = dev.Ioctl(evioSClockID, r.abs[:1]) // without it the stamps are not believed (when)
 	r.s.read = r.readSlots
-	r.readSlots(r.s)
+	if !r.readSlots(r.s) && r.reads { // events were read away for nothing
+		r.s.lost = true
+	}
 	r.reads = false
 	return r
 }
 
+const (
+	// silentFor is how long a finger may be down with nothing heard before the
+	// driver is asked whether it still is: a finger that rests sends nothing,
+	// and one whose lift got lost does not either.
+	silentFor = time.Second
+	// restsMax is how long a finger may rest before it counts as lifted,
+	// whatever the driver says: a drop of water or a fault of the controller
+	// must not hold a contact for ever.
+	restsMax = 30 * time.Second
+	// emptyReads is how many reads in a row may give nothing.
+	emptyReads = 100
+)
+
 // run reads until the device fails, and returns why.
 // TRLC-LINKS: REQ-HD-019
 func (r *touchReader) run() error {
-	for {
+	for empty := 0; ; {
+		if !r.dev.Wait(silentFor) {
+			r.check()
+			continue
+		}
 		n, err := r.dev.Read(r.buf[:])
 		if err == nil && n < eventLen {
-			err = errShortRead
+			if empty++; n > 0 || empty > emptyReads {
+				err = errShortRead
+			} else {
+				time.Sleep(10 * time.Millisecond) // no spinning on it
+			}
 		}
 		if err != nil {
 			r.Forget() // nobody will say that the fingers lifted
 			return err
 		}
-		r.take(r.buf[:n])
+		if n >= eventLen {
+			empty = 0
+			r.take(r.buf[:n])
+			r.check()
+		}
 	}
 }
 
 var errShortRead = errors.New("less than one event read")
+
+// check ends the contacts that nothing will end: those that the driver does not
+// have any more after a silence, and those that did not move for restsMax. It
+// is called whenever something came and at least every silentFor.
+// TRLC-LINKS: REQ-HD-019
+func (r *touchReader) check() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	now, down := r.now(), false
+	for i := range r.s.told {
+		down = down || r.s.told[i].on
+	}
+	for i := maxContacts; i < maxSlots; i++ {
+		down = down || r.s.slot[i].lent > 0
+	}
+	if !down {
+		return
+	}
+	if now.Sub(r.heard) >= silentFor && r.s.proto == slots && !r.dev.Wait(0) {
+		r.heard = now
+		if r.readSlots(r.s) {
+			r.tell(r.s.report(now))
+		} else if r.reads { // events were read away for nothing
+			r.s.lost = true
+		}
+		r.reads = false
+	}
+	for i := range r.s.told {
+		if r.s.told[i].on && now.Sub(r.spoke[i]) >= restsMax {
+			r.tell(r.s.giveUp(i, now))
+		}
+	}
+	for i := maxContacts; i < maxSlots; i++ {
+		if c := &r.s.slot[i]; c.lent > 0 && now.Sub(c.since) >= restsMax {
+			r.tell(r.s.giveUpExtra(c, now))
+		}
+	}
+}
 
 // take follows the events in b.
 // TRLC-LINKS: REQ-HD-019
@@ -150,6 +222,7 @@ func (r *touchReader) take(b []byte) {
 	defer r.mu.Unlock()
 	le := binary.LittleEndian
 	r.reads = false
+	r.heard = r.now()
 	for ; len(b) >= eventLen && !r.reads; b = b[eventLen:] {
 		sec, usec := int64(le.Uint64(b)), int64(le.Uint64(b[8:])) //nolint:gosec // G115: a timeval's fields are signed
 		//nolint:gosec // G115: an evdev value is a signed 32-bit field
@@ -164,6 +237,12 @@ func (r *touchReader) take(b []byte) {
 // tell passes changes on.
 // TRLC-LINKS: REQ-HD-019
 func (r *touchReader) tell(ch []touchChange) {
+	now := r.now()
+	for i := range ch {
+		if !ch[i].extra {
+			r.spoke[ch[i].ID] = now
+		}
+	}
 	if !r.q.put(ch) {
 		r.s.drop()
 		return
@@ -218,7 +297,7 @@ const drainReads = 64
 // TRLC-LINKS: REQ-HD-019
 func (r *touchReader) readSlots(s *touchState) bool {
 	for range readTries {
-		for i := 0; r.dev.Ready(); i++ {
+		for i := 0; r.dev.Wait(0); i++ {
 			if n, err := r.dev.Read(r.junk[:]); err != nil || n < eventLen || i == drainReads {
 				return false
 			}
@@ -235,7 +314,7 @@ func (r *touchReader) readSlots(s *touchState) bool {
 		if !r.axis(absMTTrackID, r.ids[:n]) || !r.axis(absMTX, r.xs[:n]) || !r.axis(absMTY, nil) {
 			return false
 		}
-		if r.dev.Ready() {
+		if r.dev.Wait(0) {
 			continue
 		}
 		for i := range n {
@@ -288,10 +367,10 @@ func slotsOf(dev evdev) (slot []Slot, cur int, ok bool) {
 	return slot, s.cur, true
 }
 
-// pump gives the contacts to today's input stream, which has one event for
-// each: Down is a landing, with hal.TouchMove a move. It waits until each is
-// taken, so that no finger's end is lost, and ends the contacts of a reset
-// itself.
+// pump gives the contacts to the input stream (hdcheck reads it), which has one
+// event for each: Down is a landing, with hal.TouchMove a move. It waits until
+// each is taken, so that no finger's end is lost, and ends the contacts of a
+// reset itself.
 type pump struct {
 	q    *Contacts
 	send func(hal.InputEvent)

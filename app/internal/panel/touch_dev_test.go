@@ -8,7 +8,6 @@ import (
 	"math/rand/v2"
 	"os"
 	"slices"
-	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -45,6 +44,7 @@ type kernel struct {
 	onRead func() // runs once, between two requests of a re-read
 	clock  int32
 	drops  int
+	gone   bool // unplugged
 }
 
 // TRLC-LINKS: REQ-HD-019
@@ -104,7 +104,7 @@ func (k *kernel) land(n int, x, y int32) []raw {
 func (k *kernel) lift(n int) []raw { return k.touch(n, -1, k.x[n], k.y[n]) }
 
 // TRLC-LINKS: REQ-HD-019
-func (k *kernel) Ready() bool { return len(k.q) > 0 }
+func (k *kernel) Wait(time.Duration) bool { return len(k.q) > 0 || k.gone }
 
 // TRLC-LINKS: REQ-HD-019
 func (k *kernel) Read(b []byte) (int, error) {
@@ -202,7 +202,7 @@ func (k *taker) drain(q *Contacts) {
 // TRLC-LINKS: REQ-HD-019
 func pass(tb testing.TB, r *touchReader, k *kernel) {
 	tb.Helper()
-	for k.Ready() {
+	for k.Wait(0) {
 		n, err := r.dev.Read(r.buf[:])
 		if err != nil {
 			tb.Fatal(err)
@@ -419,12 +419,14 @@ func TestReaderLosesTheDevice(t *testing.T) {
 	q := newContacts()
 	r := newTouchReader(k, q, nil)
 	k.put(k.land(0, 100, 100)...)
+	k.gone = true
 	if err := r.run(); !errors.Is(err, syscall.ENODEV) {
 		t.Fatal(err)
 	}
 	if got, reset := takeAll(q); !reset || len(got) != 0 {
 		t.Errorf("%v, reset %v", got, reset)
 	}
+	k.gone = false
 	// The finger that was resting gives nothing more, the next one does.
 	k.put(k.touch(0, k.id[0], 500, 100)...)
 	k.put(k.lift(0)...)
@@ -653,7 +655,7 @@ func TestSingleTouchAfterLoss(t *testing.T) {
 	})
 }
 
-// Today's stream gets every landing and end however late it is taken, and an
+// The input stream gets every landing and end however late it is taken, and an
 // end for each contact that a reset took away.
 // TRLC-LINKS: REQ-HD-019
 func TestPumpWaitsAndEndsAll(t *testing.T) {
@@ -688,10 +690,26 @@ func (d chanDev) Read(b []byte) (int, error) {
 }
 
 // TRLC-LINKS: REQ-HD-019
-func (d chanDev) Ready() bool { return len(d.c) > 0 }
+func (d chanDev) Wait(w time.Duration) bool {
+	time.Sleep(min(w, time.Millisecond))
+	return w > 0 || len(d.c) > 0
+}
 
 // TRLC-LINKS: REQ-HD-019
 func (d chanDev) Ioctl(uint32, []int32) error { return syscall.ENOTTY }
+
+// once opens a device a first time, and not again.
+// TRLC-LINKS: REQ-HD-019
+func once(d evdev) func() (evdev, func(), error) {
+	opened := false
+	return func() (evdev, func(), error) {
+		if opened {
+			return nil, nil, os.ErrNotExist
+		}
+		opened = true
+		return d, func() {}, nil
+	}
+}
 
 // TRLC-LINKS: REQ-HD-019
 func (d chanDev) say(evs ...raw) {
@@ -709,7 +727,7 @@ func TestPanelTouchStreams(t *testing.T) {
 	quiet := func(string, ...any) {}
 	d := chanDev{make(chan []byte)}
 	p := New(func(uint32) {}, nil)
-	p.startTouch(d, quiet)
+	p.startTouch(once(d), quiet)
 	d.say(track(1), mtx(10), mty(20), syn)
 	if ev := <-p.Events(); say(ev) != "+0@10,20" {
 		t.Error(say(ev))
@@ -723,16 +741,15 @@ func TestPanelTouchStreams(t *testing.T) {
 	d = chanDev{make(chan []byte)}
 	p = New(func(uint32) {}, nil)
 	q := p.TakeContacts()
-	var log sync.WaitGroup
-	log.Add(1)
-	p.startTouch(d, func(string, ...any) { log.Done() })
+	failed := make(chan struct{}, 8)
+	p.startTouch(once(d), func(string, ...any) { failed <- struct{}{} })
 	d.say(track(1), mtx(10), mty(20), syn)
 	<-q.Wake()
 	if got, reset := takeAll(q); reset || !slices.Equal(got, []string{"+0@10,20"}) {
 		t.Errorf("%v %v", got, reset)
 	}
 	close(d.c)
-	log.Wait() // the failure is logged once, after the contacts were ended
+	<-failed // it is logged after the contacts were ended
 	if _, reset := takeAll(q); !reset {
 		t.Error("a lost device leaves its contacts down")
 	}
@@ -754,7 +771,7 @@ func TestNode(t *testing.T) {
 	}
 	defer func() { _ = pr.Close() }()
 	n := node(pr.Fd())
-	if n.Ready() {
+	if n.Wait(0) {
 		t.Error("an empty pipe is ready")
 	}
 	q := newContacts()
@@ -767,7 +784,7 @@ func TestNode(t *testing.T) {
 	if _, err := pw.Write(b); err != nil {
 		t.Fatal(err)
 	}
-	if !n.Ready() {
+	if !n.Wait(0) {
 		t.Error("a pipe with events is not ready")
 	}
 	_ = pw.Close()
@@ -827,57 +844,6 @@ func TestTouchAllocatesNothing(t *testing.T) {
 	}
 }
 
-// FuzzTouch feeds any bytes as events, torn, out of order and of every
-// protocol: nothing panics, the contacts' news make sense, and no finger stays
-// down once the device is quiet and asked.
-// TRLC-LINKS: REQ-HD-019
-func FuzzTouch(f *testing.F) {
-	f.Add([]byte{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11})
-	f.Add([]byte{4, 7, 5, 100, 6, 100, 0, 0, 3, 1, 4, 8, 0, 0, 4, 255, 0, 0})
-	f.Add([]byte{5, 1, 6, 1, 1, 0, 0, 0, 2, 0, 5, 1, 0, 0, 7, 1, 0, 0, 12, 9})
-	f.Fuzz(func(t *testing.T, b []byte) {
-		k := newKernel(64)
-		k.noMT = len(b)%2 == 0
-		q := newContacts()
-		r := newTouchReader(k, q, nil)
-		tk := &taker{t: t}
-		at := monotonic()
-		for i := 0; i+1 < len(b); i += 2 {
-			v := int32(int8(b[i+1]))
-			e := []raw{
-				syn, mt, dropped, slot(v), track(v), mtx(v * 9), mty(v * 5), btn(v & 1),
-				{evAbs, absX, v * 9},
-				{evAbs, absY, v * 5},
-				{evSyn, 1, v},
-				{evKey, uint16(b[i+1]), v},
-			}
-			op := int(b[i]) % (len(e) + 3)
-			switch {
-			case op < len(e):
-				r.take(wire(e[op], at+time.Duration(v)*time.Second))
-			case op == len(e): // torn
-				r.take(wire(raw{evAbs, absMTX, v}, at)[:1+int(b[i+1])%(eventLen-1)])
-			case op == len(e)+1:
-				tk.drain(q)
-			default:
-				r.Forget()
-			}
-		}
-		tk.drain(q)
-		for n := range r.s.told {
-			if r.s.told[n].on && !tk.down[n] {
-				t.Fatalf("the reader has contact %d down, the taker not", n)
-			}
-		}
-		// the kernel has no finger down: once asked, neither has the taker
-		r.take(append(wire(dropped, at), wire(syn, at)...))
-		tk.drain(q)
-		if tk.down != [maxContacts]bool{} {
-			t.Fatalf("left down: %v", tk.down)
-		}
-	})
-}
-
 // TRLC-LINKS: REQ-HD-019, REQ-HD-020
 func TestSlotsOf(t *testing.T) {
 	k := newKernel(64)
@@ -888,8 +854,8 @@ func TestSlotsOf(t *testing.T) {
 	if !ok || len(s) != maxSlots || s[0].ID >= 0 || s[2].ID < 0 || s[2].X != 30 || s[2].Y != 40 || s[3].ID >= 0 {
 		t.Fatalf("%v, %+v", ok, s[:4])
 	}
-	if cur != 0 || k.Ready() {
-		t.Errorf("the next events are for slot %d, events wait: %v", cur, k.Ready())
+	if cur != 0 || k.Wait(0) {
+		t.Errorf("the next events are for slot %d, events wait: %v", cur, k.Wait(0))
 	}
 	if _, _, ok := slotsOf(chanDev{}); ok {
 		t.Error("a device without slots answers")

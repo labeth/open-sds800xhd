@@ -67,15 +67,28 @@ func (p *place) setY(v int32) { p.y, p.noY = v, false }
 func (p *place) known() bool { return !p.noX && !p.noY }
 
 // TRLC-LINKS: REQ-HD-019
-func (p *place) pt() image.Point { return image.Pt(int(p.x), int(p.y)) }
+func (p *place) pt() image.Point { return onPanel(image.Pt(int(p.x), int(p.y))) }
+
+// panelW and panelH are the touch screen's size: it reports the panel's pixels
+// (spec 08 §7).
+const panelW, panelH = 1024, 600
+
+// onPanel is the nearest place on the panel: a value the controller cannot have
+// measured moves nothing further than a finger could.
+// TRLC-LINKS: REQ-HD-019
+func onPanel(p image.Point) image.Point {
+	return image.Pt(min(max(p.X, 0), panelW-1), min(max(p.Y, 0), panelH-1))
+}
 
 // slotState is one slot of protocol B as the kernel has it.
 type slotState struct {
 	place
-	id    int32 // the tracking id, negative without a finger
-	again bool  // another finger, or none, was here since the last report
-	found bool  // its landing was not seen
-	lent  int8  // a slot not followed: the contact number it counts under, plus 1
+	id    int32     // the tracking id, negative without a finger
+	again bool      // another finger, or none, was here since the last report
+	found bool      // its landing was not seen
+	given bool      // it was given up (giveUp): no contact until another finger comes
+	lent  int8      // a slot not followed: the contact number it counts under, plus 1
+	since time.Time // when it was lent
 }
 
 // touchChange is one contact's news. extra marks a finger in a slot that is
@@ -206,7 +219,7 @@ func (s *touchState) abs(code uint16, v int32) {
 	case absMTTrackID:
 		s.sawSlot, s.entry.id = true, max(v, noContact)
 		if c != nil && max(v, noContact) != c.id {
-			c.id, c.again, c.found = max(v, noContact), true, false
+			c.id, c.again, c.found, c.given = max(v, noContact), true, false, false
 		}
 	case absMTX:
 		s.entry.at.X, s.some = int(v), true
@@ -232,6 +245,7 @@ func (s *touchState) abs(code uint16, v int32) {
 func (s *touchState) closeEntry() {
 	if s.some && s.n < len(s.list) {
 		s.list[s.n] = s.entry
+		s.list[s.n].at = onPanel(s.entry.at)
 		s.n++
 	}
 	s.some, s.entry.id = false, noContact
@@ -254,7 +268,7 @@ func (s *touchState) regain() {
 func (s *touchState) forget() {
 	for i := range s.slot {
 		c := &s.slot[i]
-		c.id, c.again, c.found, c.noX, c.noY = noContact, true, false, true, true
+		c.id, c.again, c.found, c.given, c.noX, c.noY = noContact, true, false, false, true, true
 	}
 	s.one.noX, s.one.noY, s.btn = true, true, false
 	s.unseen = true
@@ -274,6 +288,38 @@ func (s *touchState) drop() {
 	}
 }
 
+// giveUp ends contact i, which has rested too long. Its finger is not looked at
+// until another lands in its place.
+// TRLC-LINKS: REQ-HD-019
+func (s *touchState) giveUp(i int, t time.Time) []touchChange {
+	if t.Before(s.last) {
+		t = s.last
+	}
+	s.last, s.nOut = t, 0
+	s.add(gesture.Contact{ID: i, At: s.told[i].at}, false)
+	s.told[i].on = false
+	switch s.proto {
+	case slots:
+		s.slot[i].given = true
+	case listed, single: // the list has no slots: a finger near there is found, not landing
+		s.unseen = true
+		s.btn = s.btn && s.proto == listed
+	}
+	return s.out[:s.nOut]
+}
+
+// giveUpExtra is giveUp for a finger that only counts.
+// TRLC-LINKS: REQ-HD-019
+func (s *touchState) giveUpExtra(c *slotState, t time.Time) []touchChange {
+	if t.Before(s.last) {
+		t = s.last
+	}
+	s.last, s.nOut = t, 0
+	s.add(gesture.Contact{ID: int(c.lent) - 1, At: c.pt()}, true)
+	c.lent, c.given = 0, true
+	return s.out[:s.nOut]
+}
+
 // adopt takes the driver's state of slot i. A finger that was not told is
 // found: its landing is lost.
 // TRLC-LINKS: REQ-HD-019
@@ -285,6 +331,7 @@ func (s *touchState) adopt(i int, id, x, y int32) {
 		c.again = i >= maxContacts || !s.told[i].on || s.told[i].id != id
 		c.found = c.again
 	}
+	c.given = c.given && id == c.id
 	c.id, c.place = id, place{x: x, y: y}
 }
 
@@ -354,7 +401,7 @@ func (s *touchState) report(t time.Time) []touchChange {
 func (s *touchState) fromSlots(now *[maxContacts]now10) {
 	for i := range now {
 		c := &s.slot[i]
-		now[i] = now10{on: c.id >= 0, same: !c.again && c.id == s.told[i].id, seen: !c.found && c.known(), at: c.pt(), id: c.id}
+		now[i] = now10{on: c.id >= 0 && !c.given, same: !c.again && c.id == s.told[i].id, seen: !c.found && c.known(), at: c.pt(), id: c.id}
 	}
 }
 
@@ -508,7 +555,7 @@ func (s *touchState) lend() {
 	n := maxContacts - 1
 	for i := maxContacts; i < maxSlots; i++ {
 		c := &s.slot[i]
-		if c.id < 0 || c.lent > 0 {
+		if c.id < 0 || c.given || c.lent > 0 {
 			continue
 		}
 		for n >= 0 && used[n] {
@@ -517,7 +564,7 @@ func (s *touchState) lend() {
 		if n < 0 {
 			return
 		}
-		used[n], c.lent = true, int8(n+1)
+		used[n], c.lent, c.since = true, int8(n+1), s.last
 		s.add(gesture.Contact{ID: n, At: c.pt(), Down: true}, true)
 	}
 }

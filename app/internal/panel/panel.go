@@ -40,7 +40,7 @@ type Panel struct {
 
 	contacts *Contacts
 	taken    atomic.Bool  // the contacts go to TakeContacts' caller
-	touch    *touchReader // nil before Start and without a touch screen
+	touch    *touchReader // nil without a touch screen
 }
 
 // New returns the panel; leds writes the LED word (the map engine's), beeper
@@ -118,36 +118,73 @@ func (p *Panel) Start(log func(string, ...any)) error {
 		return fmt.Errorf("open %s: %w", KeyDevice, err)
 	}
 	go p.readKeys(fd, log)
-	name, err := touchNode()
-	if err != nil {
-		log("touch screen: %v", err)
-		return nil
-	}
-	tfd, err := syscall.Open(name, syscall.O_RDONLY|syscall.O_CLOEXEC, 0)
-	if err != nil {
-		log("touch screen: open %s: %v", name, err)
-		return nil
-	}
-	if !newReader && !p.taken.Load() {
-		go p.readTouch(tfd, log)
-		return nil
-	}
-	p.startTouch(node(tfd), log)
+	p.startTouch(openTouch, log)
 	return nil
 }
 
-// startTouch starts the reader of the touch screen dev, and without a taker
-// of the contacts (TakeContacts) what passes them to Events.
+// openTouch opens the touch screen's event node.
 // TRLC-LINKS: REQ-HD-019
-func (p *Panel) startTouch(dev evdev, log func(string, ...any)) {
-	r := newTouchReader(dev, p.contacts, func() { p.touches.Add(1); p.click() })
-	p.mu.Lock()
-	p.touch = r
-	p.mu.Unlock()
+func openTouch() (evdev, func(), error) {
+	name, err := touchNode()
+	if err != nil {
+		return nil, nil, err
+	}
+	fd, err := syscall.Open(name, syscall.O_RDONLY|syscall.O_CLOEXEC, 0)
+	if err != nil {
+		return nil, nil, fmt.Errorf("open %s: %w", name, err)
+	}
+	return node(fd), func() { _ = syscall.Close(fd) }, nil
+}
+
+// startTouch starts the reader of the touch screen that open gives, and
+// without a taker of the contacts (TakeContacts) what passes them to Events.
+// TRLC-LINKS: REQ-HD-019
+func (p *Panel) startTouch(open func() (evdev, func(), error), log func(string, ...any)) {
 	if !p.taken.Load() {
 		go (&pump{q: p.contacts, send: func(ev hal.InputEvent) { p.events <- ev }}).run()
 	}
-	go func() { log("touch screen: %v", r.run()) }()
+	go p.keepTouch(open, log)
+}
+
+// How long until the touch screen is opened again after it failed: the first
+// time, and at most.
+const reopenFirst, reopenMost = 100 * time.Millisecond, 5 * time.Second
+
+// keepTouch reads the touch screen, and opens it again for as long as the panel
+// runs when it fails: a controller that resets takes its event node away and
+// brings another. A failure is logged once until it is another one.
+// TRLC-LINKS: REQ-HD-019
+func (p *Panel) keepTouch(open func() (evdev, func(), error), log func(string, ...any)) {
+	for wait, told := reopenFirst, ""; ; wait = min(2*wait, reopenMost) {
+		dev, shut, err := open()
+		if err == nil {
+			r := newTouchReader(dev, p.contacts, func() { p.touches.Add(1); p.click() })
+			p.setReader(r)
+			if told != "" {
+				log("touch screen: it is back")
+				told = ""
+			}
+			start := time.Now()
+			err = r.run()
+			p.setReader(nil)
+			shut()
+			if time.Since(start) >= reopenMost {
+				wait = reopenFirst
+			}
+		}
+		if t := err.Error(); t != told {
+			log("touch screen: %v", err)
+			told = t
+		}
+		time.Sleep(wait)
+	}
+}
+
+// TRLC-LINKS: REQ-HD-019
+func (p *Panel) setReader(r *touchReader) {
+	p.mu.Lock()
+	p.touch = r
+	p.mu.Unlock()
 }
 
 // TakeContacts gives the fingers as contacts, with their landings, times and
