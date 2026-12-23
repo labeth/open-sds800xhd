@@ -16,6 +16,26 @@ The dedicated hardware frequency counter appears as `Counter Cn` in the native r
 It is independent of the waveform frequency measurement and remains serviced while acquisition is
 stopped or waiting for a trigger. See [counter behavior and calibration limits](docs/counter.md).
 
+## Touch screen and controls
+
+The interface is made for the touch screen: channels along the bottom, trigger, time and Undo along the
+top, one drawer of settings at the right. [`docs/touch-gui/DESIGN.md`](docs/touch-gui/DESIGN.md)
+describes it.
+
+**The reader of the touch screen and this interface have never run on a unit.** They are tested in the
+simulator and against made-up streams of touch events only. If touch does not work on your unit:
+
+- The keys and knobs work without it: channels, scales, positions, trigger level, Run/Stop, Single,
+  Autoset; Measure and Decode open their workspaces; the menu keys open the drawers, in which Adjust turns
+  the marked value.
+- The web page (`http://` and the unit's address) has every setting under All settings, and under
+  "The scope's screen" what else a finger does: the workspaces, the scope's own Undo, the packets.
+- SCPI works as ever.
+- To go back to the last version with the earlier, key-driven interface (commit `c14f4c8` of this
+  repository with `1b73c68` of open-dso-core), build that version's `build/app` and put it in the
+  other OTA slot: `otactl install`, then `otactl restart`; `otactl rollback` undoes it.
+  [`SAFETY.txt`](SAFETY.txt) has the commands, and the ways back to the vendor firmware.
+
 ## Layout
 
 | Path | What |
@@ -100,8 +120,7 @@ make sim-test REUSE=1               # re-check the last runs without running the
 The simulator caps a run at five minutes and other runs share it: simlab queues for it, starts the
 next run when one ends (the simulated p12 and the generator settings carry over) and shows the time
 left. `SIMLAB_ARGS="-attach NAME"` follows a run started elsewhere (e.g. `sim/run.sh -n NAME`)
-instead; `SIMLAB_ARGS=-touch` starts the app with the touch layout, which ships switched off;
-`./build/simlab -h` lists the flags. `make sim-test AREA=lab` is its smoke test.
+instead; `./build/simlab -h` lists the flags. `make sim-test AREA=lab` is its smoke test.
 
 #### End-to-end suites (simlab-e2e)
 

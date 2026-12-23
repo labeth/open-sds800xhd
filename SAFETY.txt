@@ -13,6 +13,9 @@ NOTHING HERE HAS RUN ON A REAL UNIT YET.
   leave the front end in an unexpected state. The unit has no watchdog: a hang
   stays a hang until you switch the mains off.
 - It is for the SDS800X HD SERIES ONLY. Do not run it on other hardware.
+- Its interface is made for the touch screen, and the reader of the touch
+  screen has NEVER RUN ON A UNIT. If touch does not work, the keys, the knobs,
+  the web page and SCPI still do ("If the touch screen does not work", below).
 - Its network services (web UI, SCPI over VXI-11, ports 5024/5025) have NO
   AUTHENTICATION. Use it on a trusted network only.
 - There is NO WARRANTY. You are responsible for your instrument. See LICENSE.
@@ -134,6 +137,29 @@ From mildest to strongest:
 
 After any recovery boot, remove the stick: U-Boot runs a stick's environment
 at every boot while it is inserted.
+
+
+If the touch screen does not work
+---------------------------------
+
+The keys and knobs do not depend on it: channels, scales, positions, trigger,
+Run/Stop, Single, Autoset, and the menu keys. Menu closes what is open. The web
+page has every setting, and SCPI is as ever. The touch reader opens the touch
+screen again by itself when it was lost, and ends a contact that rests for 30
+seconds; the Touch key locks and frees the glass.
+
+To go back to the last version with the earlier, key-driven interface, build
+the app of commit c14f4c8 (with open-dso-core at 1b73c68), then on the unit
+
+    otactl install -sha256 HEX -size BYTES app
+                      puts it into the other slot, on trial; HEX and BYTES are
+                      the file's own (sha256sum and stat -c %s, where you
+                      built it)
+    otactl restart    starts it
+    otactl confirm    keeps it; on trial, a failure goes back to this one
+
+otactl rollback returns to the slot before. This writes only under open/ on
+p12, as every update does.
 
 
 First contact with a new unit: the staged order

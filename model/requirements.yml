@@ -313,8 +313,9 @@ requirements:
     software draws the traces.
 - id: REQ-HD-019
   title: Touch contacts are complete
-  text: The instrument shall pass every touch contact to the core with its number, place and time, and pass on the
-    end of each contact even after a lost report.
+  text: The instrument shall pass every touch contact to the core with its number, place and time, pass on the end of
+    each contact even after a lost report, a lost lift or a rest of 30 seconds, and take the touch screen up again
+    when its device vanished.
   status: implemented
   realizes:
   - CAP-HD-DISPLAY-PANEL
@@ -325,11 +326,11 @@ requirements:
   - FU-HD-APP
   verificationMethods:
   - test
-  verificationCriteria: Recorded and generated reports, with reports left out, end every contact that began; the
+  verificationCriteria: Generated reports, with reports left out, malformed, in a flood and from a device that vanishes, end every contact that began; the
     number of contacts and the report rate are to be measured on a unit.
   notes: From the touch design (the core's ADR-TOUCH-NATIVE-LAYOUT, 2026-12-22). A contact whose end is lost would
-    hold a gesture for ever. The reader that does this serves the touch layout. The interface that ships keeps the
-    earlier reader until check U4 has seen the new one on a unit (newReader in touch_plain.go).
+    hold a gesture for ever. No unit's touch screen has been seen by the reader; its streams are made up or the
+    simulator's.
 - id: REQ-HD-020
   title: Unit check program
   text: The instrument shall offer a check program, started by hand and not installed, that measures or asks its owner

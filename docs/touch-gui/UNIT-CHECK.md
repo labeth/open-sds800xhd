@@ -1,6 +1,6 @@
 # Unit check for the touch interface
 
-**For whoever has an SDS800X HD and wants to.** The people who build this firmware have none. No check is planned and nothing waits for one: the touch layout is proven in the simulator only, is off by default, and does without everything this check could allow. A result is welcome; it is the only thing that can change that.
+**For whoever has an SDS800X HD and wants to.** The people who build this firmware have none. No check is planned and nothing waits for one: the interface is proven in the simulator only, and does without everything this check could allow. A result is welcome; it is the only thing that can change that.
 
 A small program, `hdcheck`, that you run once on your scope. It answers the open questions of DESIGN.md section 13 (U1 to U10) and checks the zoom split. It has run only in the simulator, never on a scope.
 
@@ -55,7 +55,7 @@ Only some checks: add for example `-only U1,U2,U3`. These three decide the layou
 
 ## The trigger types
 
-Not part of `hdcheck`. The interface offers every type, and most of them have only run in the simulator. With the open firmware's normal interface, channel 1 on the probe compensation output, 500 µs/div, level at half height, Trigger Mode **Normal**:
+Not part of `hdcheck`. The interface offers every type, and most of them have only run in the simulator. With the open firmware, channel 1 on the probe compensation output, 500 µs/div, level at half height, Trigger Mode **Normal**:
 
 | Type | Expected |
 |---|---|

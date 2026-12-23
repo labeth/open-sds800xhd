@@ -1,7 +1,7 @@
 # SDS800X HD touch interface: build specification
 
 Status: **frozen**, round 3. This is what gets built. It replaces the proposals of rounds 1 and 2.
-**Amended 2026-12-22 after the first slices: section 18 decides, and sentences it replaces are marked "Superseded". Sections 12 and 13 have an update of their own.** **Amended again 2026-12-23 after the second wave: section 19 decides over section 18, section 20 over 19, and section 21 over all of them.**
+**Amended 2026-12-22 after the first slices: section 18 decides, and sentences it replaces are marked "Superseded". Sections 12 and 13 have an update of their own.** **Amended again 2026-12-23 after the second wave: section 19 decides over section 18, section 20 over 19, and section 21 over those; section 23 decides over all of them.**
 Nothing here is product code yet, and nothing has run on a real scope. A statement marked **[unit]** is an assumption about the hardware that only a real scope can prove; section 13 lists the checks.
 
 Pictures: `../shots/hd/overview.png` (labelled sheet), `NN_name.png` (1024x600, native), `NN_name_touch.png` (with 9 mm fingers and the touch targets). In this text "(07)" means the picture whose name starts with 07. Older rounds are in `../shots/hd/round1/` and `round2/`.
@@ -12,7 +12,7 @@ The pictures use the real tokens, trace engine, decoder, FFT and measurement cod
 
 **For the owner, two things to know before building starts:**
 
-1. Today's requirement REQ-DSO-299 and the decision record ADR-TOUCH-FIRST-LAYOUT say that a gesture never changes a setting. This design lets a drag or a pinch change settings, with rules against stray contacts and with Undo. Both texts must be replaced (section 12, slice A).
+1. A drag or a pinch changes settings, with rules against stray contacts and with Undo (REQ-DSO-405, REQ-DSO-407).
 2. Opening a drawer now squeezes the ten divisions beside it, so nothing is hidden. That needs one of two things to hold on the scope (section 4). If neither does, the scope falls back to showing eight of the ten divisions.
 
 **No unit check is planned** *(2026-12-23)*. The owner has no SDS800X HD. Everything is proven in the simulator; what only a real scope can show stays unproven, every board fact stays false, and the layout stays off by default. Where this text says "the owner's unit check" or "the owner runs", read: whoever has a unit and wants to. Nothing here waits for it (section 22).
@@ -647,7 +647,7 @@ The touch layout has REQ-DSO-401 to 418. They were 325 to 342 until 2026-12-23, 
 
 | Id | Text |
 |---|---|
-| REQ-DSO-401 | On a scope with a touch screen and no F-keys the instrument shall show a head, a plot, a dock and at most one drawer at the right edge, each at the place given by one layout function. *Replaces REQ-DSO-299.* |
+| REQ-DSO-401 | On a scope with a touch screen and no F-keys the instrument shall show a head, a plot, a dock and at most one drawer at the right edge, each at the place given by one layout function. |
 | REQ-DSO-402 | An open drawer shall not cover the plot. The ten time divisions shall be shown beside it; where the scope can do that neither by hardware nor by software fast enough, eight shall be shown and the cut marked. |
 | REQ-DSO-403 | The instrument shall show one value for one thing: rules T2 to T10 of the touch design. |
 | REQ-DSO-404 | The memory strip's window shall be the part of the record that the plot shows, in every state. |
@@ -669,7 +669,7 @@ The touch layout has REQ-DSO-401 to 418. They were 325 to 342 until 2026-12-23, 
 | REQ-HD-018 | The waveform plane and our own picture shall change their layout in the same displayed frame, or the plane shall be blanked until they agree. |
 | REQ-HD-019 | Every touch contact shall reach the core with its number, place and time, and its end shall never be lost. |
 
-ADR-TOUCH-FIRST-LAYOUT gets the status "superseded" and a successor that states the new rule for gestures and the layout switch.
+ADR-TOUCH-NATIVE-LAYOUT states the rule for gestures and the layout.
 
 ### Slices
 
@@ -734,7 +734,7 @@ Paths are in `open-dso-core`, unless they start with `hd:` (`open-sds800xhd`).
 
 **14. Web view.** *Tests:* same names and values as the screen (T3).
 
-**15. Switch over.** Turn `Layout.HD` on for scopes with a touch screen and no F-keys, remove the old touch layout, renew the touch goldens. *Tests:* the complete test runs of core and board; `Layout.Shell` goldens untouched.
+**15. Switch over.** Done 2026-12-23: section 23.
 
 ### Wave of 2026-12-22: slices 3, 4, 5, 6, 9 and R (done)
 
@@ -883,7 +883,7 @@ For whoever has a unit, with the program of slice 0. Not planned and not waited 
 
 Only when all three U6 lines hold does `result.json` say `board.fast_traces: "yes"`. The two scenes marked "stress" are not judged.
 
-**What U6 does not cover:** the new head, dock and drawer (today's interface stands in for them), and whether a drop is seen when a drawer opens. Both need the finished layout.
+**What U6 does not cover:** the new head, dock and drawer (a plain frame stands in for them), and whether a drop is seen when a drawer opens. Both need the finished layout.
 
 ### How large is a pixel? *(corrected 2026-12-22)*
 
@@ -1256,7 +1256,7 @@ The nine points at the end of section 18, and:
 
 ## 20. Decisions after the third wave (2026-12-23)
 
-Slices 7 (frame, head, dock, plot), 10 (controller), 11 (board) and 14 (web page) are merged and work together, in the demonstration and in the simulator. **Nothing has run on a scope.** The layout is off unless it is asked for: `OPEN_DSO_TOUCH_GUI=1` for the 800's app, `-touch` for `dsodemo`.
+Slices 7 (frame, head, dock, plot), 10 (controller), 11 (board) and 14 (web page) are merged and work together, in the demonstration and in the simulator. **Nothing has run on a scope.**
 
 ### F1. One contract
 
@@ -1287,7 +1287,7 @@ The glyph generator that slice 7 wrote for the large digits stays in `render/`. 
 - **Old traces are dimmed.** The FPGA's plane cannot dim. While the traces are old (`State.Old`: waiting for a trigger, Auto setup at work) the plane is hidden and software draws the record, dimmed. The same holds for a stopped record under changed settings.
 - **Reading is not waiting.** The engine is "reading" around every record. After 150 ms that counted as busy, and the plane was taken away for a moment, on a deep record with every capture. A running scope now stays Running; after a second the run cell says "Reading a record". Found in the simulator.
 - **A held record keeps its volts.** Scale, position and probe factor go with the capture. Turning V/div on a stopped scope makes the trace larger or smaller, and Vpp stays what it was. Before, Vpp doubled.
-- **The F-key layout still has that fault, on main, for scopes with a HAL**: its readings on a stopped record use the settings of now. It was left, because this change must not alter the default. To be fixed on main by itself.
+- The menu interface of the scopes with F-keys still has that fault: its readings on a stopped record use the settings of now. To be fixed there.
 
 ### F4. Words **[owner]**
 
@@ -1319,16 +1319,14 @@ Instructions for one picture, on the PC, in millions: scope 5.02, zoom 5.47, mea
 - `TestHDPictureCost` fails when a picture takes 10 % more instructions than it did. It needs the kernel's counter and skips with "NOT TESTED" without one; `HD_COST=1` turns that into a failure.
 - Keeping unchanged strips (`render/strip.go` on `cml-dl-gui-perf`) is not used. It is not on main and works on 16-bit pictures. Head and dock are the place for it, after it is on main.
 
-### F7. What a scope does on main before it was checked
+### F7. The reader of the touch screen
 
-Section E9's rule, applied to slice 11: its new touch reader served the F-key interface as well. It is right in every test, but no panel has shown its reports to it, so **the interface that ships keeps the reader of main** (`touch_plain.go`), with its four faults. The new one runs with the touch layout only. `newReader` turns it on for both; whoever sets it names U4's result file.
-
-Active for everybody is only what is the same on the hardware: the plane's registers get the same values in the same order; the extremes are searched with the vector unit; some look-ups are kept instead of repeated; and the web page hides a look control that the scope cannot change.
+Superseded by section 23, I2.
 
 ### F8. Known, and left
 
 - Inversion by SCPI: the record arrives inverted, but the ground tag and the readings do not know it.
-- Screen and page each keep an undo list. A step made on the page cannot be undone on the scope.
+- Screen and page each keep an undo list. A step made on the page cannot be undone on the scope; the scope's own can be undone from the page (section 23, I3).
 - Lock touch cancels a gesture under way only when the board asks for it.
 - The first of the two taps for Focus says "Tap twice for Focus", and that stays up in Focus for its seconds.
 - Peaks from 1 MHz read "1000 kHz". The Video trigger's Slope is offered and does nothing. The V axis can read "0.5001".
@@ -1356,7 +1354,7 @@ Usability can be reviewed now on Scope with drawers closed: head, dock, drag, zo
 
 Start (from the core's work tree, with the 800's beside it):
 
-    go run ./cmd/dsodemo -touch -profile ../open-sds800xhd/demo/profile.yaml \
+    go run ./cmd/dsodemo -profile ../open-sds800xhd/demo/profile.yaml \
         -demo ../open-sds800xhd/demo/demo.json -listen 127.0.0.1:18090
 
 - `http://127.0.0.1:18090/demo/` is the bench: the scope's front, keys, knobs and screen. The mouse is one finger.
@@ -1378,7 +1376,7 @@ What to judge in the pictures: is the selected channel seen from 1 m; is a numbe
 
 ## 21. Decisions after the fourth wave (2026-12-23)
 
-Slices 8 (drawers, keypad), 12 (Bus, Measure) and 13 (FFT, Mask, Zoom, Focus, Print) are in. Every workspace and every drawer is drawn and works. **The working build can be reviewed as a whole now, in the simulator and in the demo.** Nothing here has run on a real scope, and the switch stays off.
+Slices 8 (drawers, keypad), 12 (Bus, Measure) and 13 (FFT, Mask, Zoom, Focus, Print) are in. Every workspace and every drawer is drawn and works. **The working build can be reviewed as a whole now, in the simulator and in the demo.** Nothing here has run on a real scope.
 
 ### G1. Drawers are laid out by kind, not in fixed rows
 
@@ -1398,14 +1396,14 @@ Rows of 61 px at the full width made the frozen two-column drawers impossible. `
 ### G2. Texts fit by construction
 
 - A long notice goes on below the head, up to four more lines. It is no longer cut.
-- `TestHDDrawersOfAWholeScope` runs the 800's profile **with the touch layout on**, opens every page of every drawer in every workspace, for every trigger type, protocol, layer and choice, and checks every text in five typefaces. Before, it ran without the touch layout and never saw the rows that only this layout has: the simulator showed "Rectang…" and the test did not. It now fails for that word.
+- `TestHDDrawersOfAWholeScope` runs the 800's profile, opens every page of every drawer in every workspace, for every trigger type, protocol, layer and choice, and checks every text in five typefaces.
 - Skins change colours only; the drawn controls are compared with goldens in four skins.
 
 ### G3. Trigger types: why the demo has two and the scope has all
 
 - The **demo** (`dsodemo`) runs on a software board that can only trigger on edges and pulse widths, so it offers these two. That is right.
 - The **scope** and the full simulator offer 18: Edge, Pulse width, Slope, Video, Window, Interval, Dropout, Runt, Pattern, Qualified, Nth edge, Delay, Setup/hold, I²C, SPI, UART, CAN and LIN are chosen one by one by finger in the simulator (area `touchwalk`).
-- That found a real fault: **Pattern, Qualified and Delay could not be chosen**. As the scope has them by default, no channel counts in the pattern, and the qualifier is the edge's own channel; the board refuses both. Chosen on the touch screen they now get the trigger's channel, and another channel as the qualifier. Settings that can run stay as they were. The interface that ships and SCPI had the same fault; section 22, H2.
+- That found a real fault: **Pattern, Qualified and Delay could not be chosen**. As the scope has them by default, no channel counts in the pattern, and the qualifier is the edge's own channel; the board refuses both. Chosen on the touch screen they now get the trigger's channel, and another channel as the qualifier. Settings that can run stay as they were. SCPI had the same fault; section 22, H2.
 - What a pattern or a qualifier consists of cannot be set on the screen yet, only by SCPI and on the web page. The drawer says so: "This type's limits cannot be set here".
 
 ### G4. Truth
@@ -1447,7 +1445,7 @@ Reviewers need not report these.
 - In a running mask test that goes on after a failure, the plot does not mark where; only "Stop" marks it. Captures that were not tested are not counted.
 - Print has no marker readout. A harmonic's name can be missing at the left edge of the spectrum.
 - A frequency whose period is half the window or longer changes between a number and "not periodic".
-- Screen and web page have an undo list each.
+- Screen and web page have an undo list each; the page can also press the screen's Undo (section 23, I3).
 - Inversion by SCPI: ground tag and readings do not know it. This scope cannot invert by itself.
 - Pictures need a USB stick; the demo has none, and the button says so.
 
@@ -1486,20 +1484,20 @@ Section 22.
 ### H1. The simulator is the proof
 
 - There is no unit to check on, and none is planned. The full simulator runs the scope's own program for its own processor, on models of the board, the FPGA's registers, the key matrix and the touch controller. It is what the layout is judged by and what a change must pass: areas `touchwalk`, `touchgui` and `trigchoose`.
-- The layout stays **off by default**, and `narrowPlane`, `fastTraces`, `reducedReadout` and `newReader` stay **false**. The simulator cannot make one true: it was written from the same documents as the program, so it would only repeat a mistake in them.
+- `narrowPlane`, `fastTraces` and `reducedReadout` stay **false**. The simulator cannot make one true: it was written from the same documents as the program, so it would only repeat a mistake in them.
 - What it cannot show is in "Still unproven on a unit" (sections 18 and 19): the panel's real glass, colours, speed, flicker. Nobody may state these as facts, in a text or on the screen.
 - Whoever has a unit can answer them with `hdcheck` (`UNIT-CHECK.md`). A result file is welcome and changes a board fact; nothing waits for it.
 
-### H2. Trigger types in the interface that ships
+### H2. Trigger types that need a second channel
 
 Pattern, Qualified and Delay were refused with the scope's own defaults, from the screen, the web page and SCPI alike: the choice was taken, and undone a moment later when the board refused it. `instrument.State.ChooseTrigType` now gives a chosen type what it cannot run without: the channel the trigger watched, high, or another channel as the qualifier. It replaces the touch layout's own rule (G3). The factory defaults themselves are unchanged. Area `trigchoose` chooses all 18 types from the sheet and these three by SCPI.
 
 ### H3. Review target: the full simulator
 
-`make simlab` always had a front panel with keys, knobs and the live screen. It can now start the touch layout, and the screen takes strokes, long presses and pinches.
+`make simlab` has a front panel with keys, knobs and the live screen, which takes taps, strokes, long presses and pinches. `SDS800XHD_SIMSRC` names the simulator's source when the workspace's own does not build with this checkout.
 
     cd /home/labeth/ws/wt-cmldlgui/hunt/hd-int/open-sds800xhd
-    make simlab SIMLAB_ARGS="-touch"
+    SDS800XHD_SIMSRC=/home/labeth/ws/wt-cmldlgui/hunt/hd-int/simsrc make simlab
 
 - `http://127.0.0.1:8090/` is the bench: front panel, screen, signal generator. `http://127.0.0.1:8080/` is the scope's web page.
 - The mouse is a finger: click, hold, drag. The wheel over the screen is a pinch; with Shift the fingers lie one over the other. Keys and knobs: click; drag or scroll.
@@ -1509,7 +1507,42 @@ Pattern, Qualified and Delay were refused with the scope's own defaults, from th
 
 The **demo** answers at once, and is the better place for dragging, but its board triggers on edges and pulses only (G3). From the core's work tree:
 
-    go run ./cmd/dsodemo -touch -profile ../open-sds800xhd/demo/profile.yaml \
+    go run ./cmd/dsodemo -profile ../open-sds800xhd/demo/profile.yaml \
         -demo ../open-sds800xhd/demo/demo.json -listen 127.0.0.1:18090
 
 `http://127.0.0.1:18090/demo/` is its front, `/` its web page. The tasks are in G7, what is known in G6.
+
+## 23. The touch layout is the interface (2026-12-23)
+
+### I1. One interface
+
+The owner's decision: this layout replaces what was there. A scope with a touch screen and no F-keys has it, always (`panel.TouchFirst`); there is no switch, no second layout and no way back inside the program. The demo and its page show it as well.
+
+### I2. The reader of the touch screen
+
+There is one reader (`app/internal/panel/touch*.go`). **It has never seen a real touch screen.** It is built so that whatever the driver sends, no contact is held for ever and nothing waits for it:
+
+| What goes wrong | What happens |
+|---|---|
+| Events lost (`SYN_DROPPED`, a torn read) | The slots are read from the driver; without slots every contact ends |
+| A lift that never came, without a word of it | After a second's silence the driver is asked; a finger it no longer has ends |
+| A finger that rests for 30 s, whatever the driver says (water, a fault of the controller) | It ends, and what it was doing with it. The next finger in its place counts |
+| A place off the panel | The nearest place on it |
+| A report without its end, a landing and lift within one report, more contacts than are followed | Into the next report; none; they count for the rule of three only |
+| A flood of events | Moves merge in a queue of fixed size; when it is full all contacts end at once. The screen never waits for the reader, nor the reader for the screen |
+| The device fails or vanishes | Its contacts end. It is opened again after 0.1 s, later every 5 s, for as long as the program runs |
+
+Proven by made-up streams, 200 random rough ones and a fuzz test; the simulator adds the real kernel's input layer. Nobody has recorded a real panel's stream.
+
+### I3. Everything without a finger
+
+Keys and knobs do what sections 5 and 8 say. What else a finger can do is on the web page: every control of every drawer, and one more group, **The scope's screen**: workspace, Undo and Redo of what was changed at the scope, all packets or errors only, the chosen packet's keys, the divider between trace and list. So a scope whose touch screen does not work is still a whole instrument.
+
+Without another way are only: the scroll place of a list (Navigate's arrows move the choice through it instead), panning a plot of which a drawer covers two divisions (Menu closes the drawer), and which reading stands first in a channel's cell (holding its tile in Readings).
+
+### I4. What this layout does on a real scope today
+
+`narrowPlane`, `fastTraces` and `reducedReadout` are false until somebody has seen otherwise. So:
+
+- A drawer beside Scope or Mask leaves 8 of the 10 divisions in sight, says "2 div hidden", and a tap there pans. The FPGA draws the traces.
+- Bus, FFT, Measure, Zoom, a panned plot and the skins with traces of their own colours are drawn by software, at a speed nobody has measured. Records are read whole; deep ones take long.
