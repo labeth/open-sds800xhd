@@ -1283,6 +1283,7 @@ The glyph generator that slice 7 wrote for the large digits stays in `render/`. 
 ### F3. Truth: a picture that is not of now
 
 - **Old traces are dimmed.** The FPGA's plane cannot dim. While the traces are old (`State.Old`: waiting for a trigger, Auto setup at work) the plane is hidden and software draws the record, dimmed. The same holds for a stopped record under changed settings.
+- **Reading is not waiting.** The engine is "reading" around every record. After 150 ms that counted as busy, and the plane was taken away for a moment, on a deep record with every capture. A running scope now stays Running; after a second the run cell says "Reading a record". Found in the simulator.
 - **A held record keeps its volts.** Scale, position and probe factor go with the capture. Turning V/div on a stopped scope makes the trace larger or smaller, and Vpp stays what it was. Before, Vpp doubled.
 - **The F-key layout still has that fault, on main, for scopes with a HAL**: its readings on a stopped record use the settings of now. It was left, because this change must not alter the default. To be fixed on main by itself.
 
@@ -1321,8 +1322,6 @@ Instructions for one picture, on the PC, in millions: scope 5.02, zoom 5.47, mea
 Section E9's rule, applied to slice 11: its new touch reader served the F-key interface as well. It is right in every test, but no panel has shown its reports to it, so **the interface that ships keeps the reader of main** (`touch_plain.go`), with its four faults. The new one runs with the touch layout only. `newReader` turns it on for both; whoever sets it names U4's result file.
 
 Active for everybody is only what is the same on the hardware: the plane's registers get the same values in the same order; the extremes are searched with the vector unit; some look-ups are kept instead of repeated; and the web page hides a look control that the scope cannot change.
-
-Watch for this on a unit: a setting that takes longer than 150 ms to commit counts as busy, the record as old (T4), and the plane is hidden for that moment. In the simulator, which is slow, it is seen once in a session. If it flickers on a unit, the 150 ms have to grow.
 
 ### F8. Known, and left
 

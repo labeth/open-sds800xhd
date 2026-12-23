@@ -34,6 +34,7 @@ type stream interface {
 // layout's.
 // TRLC-LINKS: REQ-HD-008, REQ-HD-019
 func bothReaders(t *testing.T, test func(*testing.T, stream)) {
+	t.Helper()
 	t.Run("plain", func(t *testing.T) { test(t, newPlainTouch()) })
 	t.Run("layout", func(t *testing.T) { test(t, newTestStream()) })
 }
