@@ -101,7 +101,7 @@ func TestSetLamps(t *testing.T) {
 }
 
 func TestTouch(t *testing.T) {
-	s := newTouchState()
+	s := newTestStream()
 	feed := s.feed
 	one := func(evs []hal.InputEvent) hal.InputEvent {
 		t.Helper()
@@ -132,7 +132,7 @@ func TestTouch(t *testing.T) {
 
 // Protocol B: two fingers in two slots, each its own contact.
 func TestTouchSlots(t *testing.T) {
-	s := newTouchState()
+	s := newTestStream()
 	f := s.feed
 	f(evAbs, absMTSlot, 0)
 	f(evAbs, absMTTrackID, 7)
@@ -172,7 +172,7 @@ func TestTouchSlots(t *testing.T) {
 // Protocol A, as the simulator's tap: the contact closed by SYN_MT_REPORT,
 // the lift an empty report.
 func TestTouchProtocolA(t *testing.T) {
-	s := newTouchState()
+	s := newTestStream()
 	f := s.feed
 	f(evAbs, absMTTrackID, 0)
 	f(evAbs, absMTX, 50)

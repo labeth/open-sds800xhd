@@ -284,6 +284,7 @@ requirements:
   appliesTo:
   - FU-HD-MAPENGINE
   - FU-HD-SCOPEBOARD
+  - FU-HD-APP
   verificationMethods:
   - test
   verificationCriteria: The register trace in the tier-1 simulator for opening and closing a drawer; ten correct
@@ -295,7 +296,7 @@ requirements:
   title: Plane and picture change together
   text: The instrument shall change the layout of the waveform plane and of its own picture in the same displayed
     frame, or blank the plane until they agree.
-  status: approved
+  status: implemented
   realizes:
   - CAP-HD-DISPLAY-PANEL
   category: functional
@@ -303,6 +304,7 @@ requirements:
   - FU-HD-MAPENGINE
   - FU-HD-DISPLAY
   - FU-HD-SCOPEBOARD
+  - FU-HD-APP
   verificationMethods:
   - test
   verificationCriteria: The order of the register writes and of the picture in the simulator; flicker is to be
@@ -313,13 +315,14 @@ requirements:
   title: Touch contacts are complete
   text: The instrument shall pass every touch contact to the core with its number, place and time, and pass on the
     end of each contact even after a lost report.
-  status: approved
+  status: implemented
   realizes:
   - CAP-HD-DISPLAY-PANEL
   category: functional
   appliesTo:
   - FU-HD-PANEL
   - FU-HD-SCOPEBOARD
+  - FU-HD-APP
   verificationMethods:
   - test
   verificationCriteria: Recorded and generated reports, with reports left out, end every contact that began; the

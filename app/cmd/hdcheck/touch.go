@@ -8,9 +8,13 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
+
+	"github.com/labeth/open-sds800xhd/app/internal/panel"
 )
 
 // The program listens to the touch panel beside the app's own reader, on
@@ -29,6 +33,7 @@ type touchReport struct {
 	Contacts []contact
 	Protocol byte // 'B' slots, 'A' lists, 'S' a single contact
 	Dropped  bool // the kernel's queue overflowed before this report
+	Unread   bool // and the driver did not say which fingers are down
 }
 
 // The input event codes (linux/input-event-codes.h).
@@ -39,7 +44,7 @@ const (
 	absMTSlot, absMTID         = 0x2f, 0x39
 	absMTX, absMTY             = 0x35, 0x36
 	btnTouch                   = 0x14A
-	maxSlots                   = 32
+	maxSlots                   = 64
 	inputEventSize             = 24
 	touchName                  = "goodix-ts"
 	touchList                  = "/proc/bus/input/devices"
@@ -53,16 +58,20 @@ type touchDecoder struct {
 	slot    int
 	proto   byte
 	list    []contact // protocol A, within a report
+	id      int       // protocol A: the contact's tracking id, -1 for none
 	x, y    int
 	seenXY  bool
 	btn     bool
-	dropped bool
+	dropped bool // events are lost: nothing counts until SYN_REPORT
+	// again reads all slots from the driver after that, and the slot the
+	// next events are for.
+	again func() ([]panel.Slot, int, bool)
 }
 
 // newTouchDecoder has no finger down.
 // TRLC-LINKS: REQ-HD-020
 func newTouchDecoder() *touchDecoder {
-	d := &touchDecoder{proto: protoS}
+	d := &touchDecoder{proto: protoS, id: -1, again: func() ([]panel.Slot, int, bool) { return nil, 0, false }}
 	for i := range d.slots {
 		d.slots[i] = contact{Slot: i, ID: -1}
 	}
@@ -74,6 +83,9 @@ func newTouchDecoder() *touchDecoder {
 func (d *touchDecoder) feed(b []byte) (r touchReport, ok bool) {
 	le := binary.LittleEndian
 	typ, code, v := le.Uint16(b[16:]), le.Uint16(b[18:]), int(int32(le.Uint32(b[20:]))) //nolint:gosec // G115: an evdev value is a signed 32-bit field
+	if d.dropped && (typ != evSyn || code != synReport) {
+		return r, false // the rest of a report whose start is missing
+	}
 	switch typ {
 	case evAbs:
 		d.abs(code, v)
@@ -86,9 +98,13 @@ func (d *touchDecoder) feed(b []byte) (r touchReport, ok bool) {
 		case synMT:
 			d.proto = protoA
 			if d.seenXY {
-				d.list = append(d.list, contact{Slot: len(d.list), ID: len(d.list), X: d.x, Y: d.y})
+				c := contact{Slot: len(d.list), ID: d.id, X: d.x, Y: d.y}
+				if d.id < 0 {
+					c.ID = c.Slot
+				}
+				d.list = append(d.list, c)
 			}
-			d.seenXY = false
+			d.seenXY, d.id = false, -1
 		case synDrop:
 			d.dropped = true
 		case synReport:
@@ -102,18 +118,23 @@ func (d *touchDecoder) feed(b []byte) (r touchReport, ok bool) {
 // abs takes a position, slot or tracking id.
 // TRLC-LINKS: REQ-HD-020
 func (d *touchDecoder) abs(code uint16, v int) {
+	var none contact // a slot past maxSlots cannot be: nobody looks at it
+	c := &none
+	if d.slot >= 0 && d.slot < maxSlots {
+		c = &d.slots[d.slot]
+	}
 	switch code {
 	case absMTSlot:
-		d.proto, d.slot = protoB, min(max(v, 0), maxSlots-1)
+		d.proto, d.slot = protoB, v
 	case absMTID:
-		if d.proto != protoA {
+		if d.id = v; d.proto != protoA {
 			d.proto = protoB
-			d.slots[d.slot].ID = v
+			c.ID = v
 		}
 	case absMTX:
-		d.slots[d.slot].X, d.x, d.seenXY = v, v, true
+		c.X, d.x, d.seenXY = v, v, true
 	case absMTY:
-		d.slots[d.slot].Y, d.y, d.seenXY = v, v, true
+		c.Y, d.y, d.seenXY = v, v, true
 	case absX:
 		d.x = v
 	case absY:
@@ -125,7 +146,10 @@ func (d *touchDecoder) abs(code uint16, v int) {
 // TRLC-LINKS: REQ-HD-020
 func (d *touchDecoder) report(t time.Time) touchReport {
 	r := touchReport{T: t, Protocol: d.proto, Dropped: d.dropped}
-	d.dropped = false
+	if d.dropped {
+		d.dropped, d.list, d.seenXY, d.id = false, d.list[:0], false, -1
+		r.Unread = !d.adopt()
+	}
 	switch d.proto {
 	case protoB:
 		for _, c := range d.slots {
@@ -144,10 +168,39 @@ func (d *touchDecoder) report(t time.Time) touchReport {
 	return r
 }
 
+// adopt takes the state of the slots from the driver after lost events; when
+// it does not say, no finger is down until it lands anew.
+// TRLC-LINKS: REQ-HD-020
+func (d *touchDecoder) adopt() bool {
+	now, cur, ok := d.again()
+	for i := range d.slots {
+		d.slots[i].ID = -1
+		if ok && i < len(now) {
+			d.slots[i] = contact{Slot: i, ID: now[i].ID, X: now[i].X, Y: now[i].Y}
+		}
+	}
+	d.btn = false
+	if ok {
+		d.slot = cur
+	}
+	return ok
+}
+
+// touchPad is the reader of the touch panel's event node.
+type touchPad struct {
+	ch   chan touchReport
+	hold atomic.Int64 // nothing is read before this time (Unix, ns)
+}
+
+// Hold leaves the events unread for d, so that the kernel's queue
+// overflows. The app's own reader has a queue of its own and goes on.
+// TRLC-LINKS: REQ-HD-020
+func (p *touchPad) Hold(d time.Duration) { p.hold.Store(time.Now().Add(d).UnixNano()) }
+
 // openTouch starts the reader of the touch panel's event node; the channel
 // closes when the node cannot be read any more.
 // TRLC-LINKS: REQ-HD-020
-func openTouch(log func(string, ...any)) (<-chan touchReport, error) {
+func openTouch(log func(string, ...any)) (*touchPad, error) {
 	b, err := os.ReadFile(touchList)
 	if err != nil {
 		return nil, err
@@ -160,29 +213,35 @@ func openTouch(log func(string, ...any)) (<-chan touchReport, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open %s: %w", node, err)
 	}
-	ch := make(chan touchReport, 1024)
-	go func() {
-		defer close(ch)
-		d := newTouchDecoder()
-		var buf [inputEventSize]byte
-		for {
-			n, err := syscall.Read(fd, buf[:])
-			if errors.Is(err, syscall.EINTR) || errors.Is(err, syscall.EAGAIN) {
-				continue
-			}
-			if err != nil || n != len(buf) {
-				log("touch panel: read %d bytes: %v", n, err)
-				return
-			}
-			if r, ok := d.feed(buf[:]); ok {
-				select {
-				case ch <- r:
-				default: // nobody measures: old reports are worthless
-				}
+	p := &touchPad{ch: make(chan touchReport, 1024)}
+	go p.read(fd, log)
+	return p, nil
+}
+
+// read passes on the reports of the node open as fd until it fails.
+// TRLC-LINKS: REQ-HD-020
+func (p *touchPad) read(fd int, log func(string, ...any)) {
+	defer close(p.ch)
+	d := newTouchDecoder()
+	d.again = func() ([]panel.Slot, int, bool) { return panel.ReadSlots(fd) }
+	var buf [inputEventSize]byte
+	for {
+		n, err := syscall.Read(fd, buf[:])
+		if errors.Is(err, syscall.EINTR) || errors.Is(err, syscall.EAGAIN) {
+			continue
+		}
+		if err != nil || n != len(buf) {
+			log("touch panel: read %d bytes: %v", n, err)
+			return
+		}
+		time.Sleep(time.Until(time.Unix(0, p.hold.Load())))
+		if r, ok := d.feed(buf[:]); ok {
+			select {
+			case p.ch <- r:
+			default: // nobody measures: old reports are worthless
 			}
 		}
-	}()
-	return ch, nil
+	}
 }
 
 // inputNode is the event node of the named device in a listing of
@@ -212,8 +271,10 @@ type touchStats struct {
 	MostIn   int // reports with that many
 	Protocol byte
 	Dropped  int     // queue overflows
+	Unread   int     // of them, how many the driver gave no state after
 	Left     int     // contacts still down in the last report
 	Swaps    int     // contacts that changed places between two reports
+	Renamed  int     // contacts that went on under another's number, or a new one
 	PeriodMs float64 // median time between reports while a finger moves
 	WorstMs  float64 // the longest of 99 %
 }
@@ -236,10 +297,16 @@ func touchStatsOf(rs []touchReport) touchStats {
 		if r.Dropped {
 			s.Dropped++
 		}
+		if r.Unread {
+			s.Unread++
+		}
 		if i == 0 {
 			continue
 		}
 		p := rs[i-1]
+		if !r.Dropped {
+			s.Renamed += renamed(p.Contacts, r.Contacts)
+		}
 		if d := r.T.Sub(p.T); d > 0 && d < gap && len(p.Contacts) > 0 && len(r.Contacts) > 0 && !r.Dropped {
 			periods = append(periods, d.Seconds()*1000)
 			s.Swaps += swaps(p.Contacts, r.Contacts)
@@ -271,6 +338,34 @@ func swaps(before, after []contact) int {
 				apart(a, pb) < contactPx/2 && apart(b, pa) < contactPx/2 {
 				n++
 			}
+		}
+	}
+	return n
+}
+
+// renamed is how many contacts go on at the place of another number's: a
+// finger whose number changed when a finger lifted or landed. Only a contact
+// that is new, or that jumped at least contactPx, can be one, and only where
+// nobody stayed.
+// TRLC-LINKS: REQ-HD-020
+func renamed(before, after []contact) int {
+	n := 0
+	for _, a := range after {
+		was := slices.IndexFunc(before, func(b contact) bool { return b.ID == a.ID && b.Slot == a.Slot })
+		if was >= 0 && apart(a, before[was]) < contactPx {
+			continue
+		}
+		at := slices.IndexFunc(before, func(b contact) bool {
+			return (b.ID != a.ID || b.Slot != a.Slot) && apart(a, b) < contactPx/2
+		})
+		if at < 0 {
+			continue // it landed
+		}
+		b := before[at]
+		if !slices.ContainsFunc(after, func(o contact) bool {
+			return o.ID == b.ID && o.Slot == b.Slot && apart(o, b) < contactPx/2
+		}) {
+			n++
 		}
 	}
 	return n

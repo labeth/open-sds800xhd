@@ -21,6 +21,9 @@ type ui struct {
 	panel   *panel.Panel
 	events  chan hal.InputEvent // the panel's events under the UI model's names
 	names   names               // the panel's names: which channel the vertical knobs act on
+
+	takeContacts bool            // the fingers go to contacts, not to events
+	contacts     *panel.Contacts // nil without takeContacts
 }
 
 // The device nodes of the UI layer and the capture buffer (spec 07 §2).
@@ -40,6 +43,9 @@ func (b *Board) bringUpUI() {
 	}
 	b.ui.capture = display.NewCapturer(b.regs.UIVDMA, b.regs.MAP, fb1)
 	b.ui.panel = panel.New(b.eng.Map.LEDs, panel.NewBeeper(b.regs.TTC0))
+	if b.ui.takeContacts {
+		b.ui.contacts = b.ui.panel.TakeContacts()
+	}
 	if err := b.ui.panel.Start(b.log.Printf); err != nil {
 		b.log.Printf("front panel unavailable: %v", err)
 	}

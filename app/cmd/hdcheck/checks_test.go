@@ -290,18 +290,31 @@ func fingers(n int) []contact {
 	return cs
 }
 
-// TRLC-LINKS: REQ-HD-020
+// touchCase is what the panel and the owner do in U4.
+type touchCase struct {
+	name           string
+	most, jitter   int
+	swap           bool // two crossing fingers change numbers
+	renumber       bool // a finger that lifts moves the others down
+	stuck          bool // the last finger's end never comes
+	together       bool // the owner lifts all three at once
+	still          bool // the queue does not overflow
+	unread         bool // the driver does not say what is down
+	verdict, blame string
+}
+
+// TRLC-LINKS: REQ-HD-020, REQ-HD-019
 func TestTouchCheck(t *testing.T) {
-	for _, c := range []struct {
-		name          string
-		most, jitter  int
-		swap          bool
-		periodVerdict string
-	}{
-		{"good panel", 10, 1, false, passed},
-		{"two contacts only", 2, 1, false, failed},
-		{"restless", 10, 9, false, failed},
-		{"numbers exchanged", 10, 1, true, failed},
+	for _, c := range []touchCase{
+		{name: "good panel", most: 10, jitter: 1, verdict: passed, blame: "until it lifts"},
+		{name: "two contacts only", most: 2, jitter: 1, verdict: failed, blame: "3 contacts"},
+		{name: "restless", most: 10, jitter: 9, verdict: failed, blame: "a rest"},
+		{name: "numbers exchanged", most: 10, jitter: 1, swap: true, verdict: failed, blame: "cross"},
+		{name: "numbers move down", most: 10, jitter: 1, renumber: true, verdict: failed, blame: "until its finger lifts"},
+		{name: "an end is missing", most: 10, jitter: 1, stuck: true, verdict: failed, blame: "an end for every finger"},
+		{name: "all lift together", most: 10, jitter: 1, together: true, verdict: open},
+		{name: "nothing lost", most: 10, jitter: 1, still: true, verdict: open},
+		{name: "state not told", most: 10, jitter: 1, unread: true, verdict: failed, blame: "read again"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newFake()
@@ -314,35 +327,92 @@ func TestTouchCheck(t *testing.T) {
 				defer close(done)
 				r.checkTouch(&res)
 			}()
-			stage := func(n int, at func(i int) []contact) {
-				next(t, opened)
-				f.strokes(n, at)
-			}
-			stage(30, func(int) []contact { return fingers(c.most) })
-			stage(30, func(i int) []contact { return []contact{{ID: 1, X: 100 + 10*i, Y: 200}} })
-			stage(30, func(i int) []contact { return []contact{{ID: 1, X: 300 + i%2*c.jitter, Y: 200}} })
-			stage(30, func(i int) []contact {
-				a, b := contact{ID: 1, X: 100, Y: 200}, contact{ID: 2, X: 400, Y: 200}
-				if c.swap && i >= 15 {
-					a.X, b.X = b.X, a.X
-				}
-				return []contact{a, b}
-			})
-			f.owner(t, firstButton)
+			f.useTouch(t, c, opened)
 			select {
 			case <-done:
 			case <-time.After(60 * time.Second):
 				t.Fatal("the check does not end")
 			}
 			rep.Results = append(rep.Results, res)
-			want(t, rep, "U4", c.periodVerdict)
+			want(t, rep, "U4", c.verdict)
+			if !strings.Contains(res.Finding, c.blame) {
+				t.Errorf("finding %q does not say %q", res.Finding, c.blame)
+			}
 			if got := value(t, &res, "contacts at once"); got != float64(c.most) {
 				t.Errorf("%v contacts", got)
 			}
 			if hz := value(t, &res, "reports per second, one"); !within(hz, 100, 1) {
 				t.Errorf("%v reports a second", hz)
 			}
+			for name, bad := range map[string]bool{"lifting: numbers changed": c.renumber, "lifting: contacts that never": c.stuck} {
+				if got := value(t, &res, name); (got > 0) != bad {
+					t.Errorf("%s: %v", name, got)
+				}
+			}
 		})
+	}
+}
+
+// useTouch does U4's six exercises and answers its questions.
+func (f *fakeScope) useTouch(t *testing.T, c touchCase, opened <-chan struct{}) {
+	t.Helper()
+	page := func(rs ...[]contact) {
+		next(t, opened)
+		f.strokes(len(rs), func(i int) []contact { return rs[i] })
+	}
+	stage := func(n int, at func(i int) []contact) {
+		var rs [][]contact
+		for i := range n {
+			rs = append(rs, at(i))
+		}
+		page(rs...)
+	}
+	stage(30, func(int) []contact { return fingers(c.most) })
+	page(nil) // lift all
+	stage(30, func(i int) []contact { return []contact{{ID: 1, X: 100 + 10*i, Y: 200}} })
+	stage(30, func(i int) []contact { return []contact{{ID: 1, X: 300 + i%2*c.jitter, Y: 200}} })
+	stage(30, func(i int) []contact {
+		a, b := contact{ID: 1, X: 100, Y: 200}, contact{ID: 2, X: 400, Y: 200}
+		if c.swap && i >= 15 {
+			a.X, b.X = b.X, a.X
+		}
+		return []contact{a, b}
+	})
+	next(t, opened) // did they keep their numbers?
+	f.tap(firstButton)
+	three := fingers(3)
+	two := three[1:]
+	if c.renumber {
+		two = slices.Clone(two)
+		for i := range two {
+			two[i].ID, two[i].Slot = i, i
+		}
+	}
+	lift := [][]contact{three, three, two, two, nil}
+	if c.together {
+		lift = [][]contact{three, three, nil}
+	}
+	if c.stuck {
+		lift[len(lift)-1] = two[1:]
+	}
+	page(lift...)
+	if c.stuck {
+		next(t, opened) // lift all: it waits in vain
+	}
+	next(t, opened) // lost reports
+	for len(f.held) == 0 && t.Context().Err() == nil {
+		f.touch <- touchReport{T: time.Now(), Protocol: protoB, Contacts: three}
+		time.Sleep(5 * time.Millisecond)
+	}
+	now := touchReport{T: time.Now(), Protocol: protoB, Contacts: three[1:], Dropped: !c.still, Unread: c.unread}
+	if c.unread {
+		now.Contacts = nil
+	}
+	f.touch <- now
+	f.touch <- touchReport{T: time.Now(), Protocol: protoB}
+	if !c.still {
+		next(t, opened) // the right marks?
+		f.tap(firstButton)
 	}
 }
 

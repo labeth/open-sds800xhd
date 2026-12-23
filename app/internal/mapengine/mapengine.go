@@ -87,6 +87,7 @@ type Engine struct {
 	zoom     bool // the zoom window is on: the sets' code window changes
 	xy       bool // XY-only display: the sets are the XY variant
 	ytxy     bool // YT+XY display: XY variant in sets 4 + n
+	plane    planeLayout
 }
 
 // New returns the map engine.
@@ -228,8 +229,8 @@ func (m *Engine) Init(d Display) {
 	mp.Set(0x0D5, 0)
 	mp.Set(0x0D2, 2)
 	mp.Set(0x0D3, 0)
-	mp.Set(0x0FF, 1) // 10. waveform layer hidden until the first frame
-	mp.Set(0x179, 0) // 11.
+	m.ShowWaveforms(false) // 10. waveform layer hidden until the first frame
+	mp.Set(0x179, 0)       // 11.
 	mp.Set(0x0DB, 1)
 	mp.Set(0x1FA, 0xA5)
 	mp.Set(0x1FB, 0xB0)
@@ -253,7 +254,10 @@ func (m *Engine) Init(d Display) {
 func (m *Engine) PixelMapping() {
 	mp := m.mp
 	mp.Set(0x0C3, 1000)
-	mp.Set(0x0C4, 1000)
+	m.plane.mu.Lock()
+	m.plane.xy = false
+	mp.Set(0x0C4, m.plane.columns())
+	m.plane.mu.Unlock()
 	mp.Set(0x0C5, 0xA0)
 	mp.Set(0x0C6, 0x9E)
 	mp.Set(0x0C7, 0x3FF)
@@ -434,20 +438,6 @@ func (m *Engine) SetXY(xyOnly, ytxy bool) { m.xy, m.ytxy = xyOnly, ytxy }
 // XYMode writes the XY mode value to MAP 0x192 (spec 07 §7.7).
 func (m *Engine) XYMode(x uint16) { m.mp.Set(0x192, x) }
 
-// XYMapping writes the horizontal pixel mapping of the XY display, or
-// restores the full-screen YT mapping (spec 07 §7.7).
-func (m *Engine) XYMapping(on bool) {
-	if on {
-		m.mp.Set(0x0C4, 0x1E0)
-		m.mp.Set(0x0C3, 0x1E0)
-		m.mp.Set(0x0C5, 0x138)
-		return
-	}
-	m.mp.Set(0x0C4, 1000)
-	m.mp.Set(0x0C3, 1000)
-	m.mp.Set(0x0C5, 0xA0)
-}
-
 // SetPersistence is the "set persistence type" sequence of spec 07 §7.2
 // with the acquisition stopped: wait for the map engine, then 0x080, 0x140
 // bits 1:0 and (not for Off) 0x144 bits 7:0; switching Off clears.
@@ -539,9 +529,6 @@ func (m *Engine) PassFailHold(on bool) {
 	m.mp.Set(0x172, 0)
 	m.mp.Set(0x174, 0)
 }
-
-// ShowWaveforms shows or hides the waveform layer (spec 07 §3.2).
-func (m *Engine) ShowWaveforms(on bool) { m.mp.Set(0x0FF, b2u(!on)) }
 
 // LEDs writes the 32-bit key-LED word (spec 08 §6).
 func (m *Engine) LEDs(w uint32) {

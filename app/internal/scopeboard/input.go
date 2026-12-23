@@ -63,12 +63,31 @@ func (in *inputFacet) Beep(d time.Duration) error {
 	return nil
 }
 
-// SetTouch suspends or resumes the touch controller (spec 08 §7).
+// SetTouch suspends or resumes the touch controller (spec 08 §7); fingers
+// that are down when it is suspended end.
+// TRLC-LINKS: REQ-HD-019
 func (in *inputFacet) SetTouch(on bool) error {
-	if err := panel.SetTouch(on); err != nil {
+	p := (*Board)(in).ui.panel
+	if p == nil {
+		return hal.Refuse("touch switch", "the board is not brought up")
+	}
+	if err := p.SetTouch(on); err != nil {
 		return fmt.Errorf("touch switch: %w", err)
 	}
 	return nil
+}
+
+// NoteTouch tells the UI model that somebody touches the screen where the
+// fingers go to Contacts and not to it: its screen saver waits, or ends. The
+// UI model has no call for that, so it hears a key that means nothing, on its
+// own goroutine as every key. It never waits: with the queue full somebody is
+// at the panel anyway.
+// TRLC-LINKS: REQ-HD-019
+func (b *Board) NoteTouch() {
+	select {
+	case b.ui.events <- hal.InputEvent{Source: hal.FromTouch, Kind: hal.KeyEvent, Key: "touch", Down: true}:
+	default:
+	}
 }
 
 // SelectChannel makes channel ch (0-based) the selected channel, the one
