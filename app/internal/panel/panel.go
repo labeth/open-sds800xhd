@@ -128,6 +128,10 @@ func (p *Panel) Start(log func(string, ...any)) error {
 		log("touch screen: open %s: %v", name, err)
 		return nil
 	}
+	if !newReader && !p.taken.Load() {
+		go p.readTouch(tfd, log)
+		return nil
+	}
 	p.startTouch(node(tfd), log)
 	return nil
 }

@@ -328,7 +328,8 @@ requirements:
   verificationCriteria: Recorded and generated reports, with reports left out, end every contact that began; the
     number of contacts and the report rate are to be measured on a unit.
   notes: From the touch design (the core's ADR-TOUCH-NATIVE-LAYOUT, 2026-12-22). A contact whose end is lost would
-    hold a gesture for ever.
+    hold a gesture for ever. The reader that does this serves the touch layout. The interface that ships keeps the
+    earlier reader until check U4 has seen the new one on a unit (newReader in touch_plain.go).
 - id: REQ-HD-020
   title: Unit check program
   text: The instrument shall offer a check program, started by hand and not installed, that measures or asks its owner

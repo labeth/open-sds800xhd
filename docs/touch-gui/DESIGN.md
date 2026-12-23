@@ -1251,3 +1251,125 @@ The nine points at the end of section 18, and:
 11. Whether the plane can be drawn from another place in the record. The design does without.
 12. Slice R's three numbers, and whether the compressor keeps extremes.
 13. The four touch driver faults: read in the code; no panel has shown them.
+
+## 20. Decisions after the third wave (2026-12-23)
+
+Slices 7 (frame, head, dock, plot), 10 (controller), 11 (board) and 14 (web page) are merged and work together, in the demonstration and in the simulator. **Nothing has run on a scope.** The layout is off unless it is asked for: `OPEN_DSO_TOUCH_GUI=1` for the 800's app, `-touch` for `dsodemo`.
+
+### F1. One contract
+
+| What | Where, and only there |
+|---|---|
+| Names of all targets | `touchui/targets.go`. Renderer, controller and page use its constants; a target not in it does not exist |
+| Order of a picture | `HD.View` → `RenderHD` → `TargetsHD` → `HD.Shown(targets)`. A finger meets what was last drawn, never what will be drawn next |
+| Contacts | `gesture.Source`, taken by the controller's own goroutine with the times the kernel gave them. The board only delivers |
+| Drawing loop | `scopeapp/touchloop.go`, for the scope and the demonstration. The board gives a `TouchScreen`: Begin, Show, Blank, Light, Plane |
+| A number's text | the renderer's writer; the page calls it (`render.HDValueText`) |
+
+The glyph generator that slice 7 wrote for the large digits stays in `render/`. It is a way of drawing, not a part of the design; the faces it draws follow the order in `design.Typefaces`. The short measurement names ("pp", "rms") stay there too: they exist because a cell is narrow.
+
+### F2. What the view says since
+
+| Gap | Now |
+|---|---|
+| Date and time of a saved picture | `View.Clock`; empty while the scope does not know the year |
+| A copy of the screen (`/api/screen.png`) | has no plane under it, so its traces are drawn by software. The simulator found it without any |
+| A drag | `View.Drag` with the value beside the finger, and the ghost of the trace where it was |
+| Bandwidth limit | `Channel.Limit`, "20M" behind the probe. Where the cell has no room for both, the probe stays and the drawer has the limit |
+| First run | `View.FirstRun`: "No signal yet", with a large Auto setup |
+| Zoomed time/div | `View.Zoomed` |
+| Tags of maths and reference | `GripsOf` gives M and R1. They open their drawer. They cannot be dragged, because neither has a position of its own to set |
+
+### F3. Truth: a picture that is not of now
+
+- **Old traces are dimmed.** The FPGA's plane cannot dim. While the traces are old (`State.Old`: waiting for a trigger, Auto setup at work) the plane is hidden and software draws the record, dimmed. The same holds for a stopped record under changed settings.
+- **A held record keeps its volts.** Scale, position and probe factor go with the capture. Turning V/div on a stopped scope makes the trace larger or smaller, and Vpp stays what it was. Before, Vpp doubled.
+- **The F-key layout still has that fault, on main, for scopes with a HAL**: its readings on a stopped record use the settings of now. It was left, because this change must not alter the default. To be fixed on main by itself.
+
+### F4. Words **[owner]**
+
+One name per thing. Where the design is silent, the small scopes' word is taken.
+
+| Seen | Decided | Why |
+|---|---|---|
+| "MS/s, kS" or "MSa/s, kpts" | **MS/s, kS** | the family's words |
+| "Busy" or "Auto setup, 3 of 5" | **Auto setup / Tap to stop** | says what goes on and how to end it. The steps cannot be counted beforehand, so no "3 of 5" |
+| "Not triggered" or "No trigger" | **No trigger** | the design's |
+| Mask: "Tested, Failed" or "Failures, Passes" | **Mask test, Failures, Passes** | the design's; "Failed" remains the verdict |
+| Skin of the pictures | **night**, the look the 800 has | the frozen pictures were compared with a warmer grey, which is another skin. No colour was changed |
+| Bus cell: bit rate | **not there yet** | most decoders do not measure it. Packets and errors only, rather than a rate that is guessed (slice 12) |
+
+### F5. Every key does what it says
+
+`TestHDWhatIsDrawnDoesWhatItSays` draws every workspace with the real renderer, plain, in Focus, zoomed and with every page of every drawer, taps everything drawn (about 8,700 taps) and compares the next view with the name. It found:
+
+- − and + of Delay went against the number shown. Keys, slide and Adjust now all go the number's way.
+- In a mask test, a tap on another channel did nothing and said nothing. It now says which channel is tested.
+- A finger that rests longer than 10 s was given up. A resting finger is now reported on.
+
+### F6. Cost
+
+Instructions for one picture, on the PC, in millions: scope 5.02, zoom 5.47, measure 4.23, focus 4.71, maths 3.82, plane (traces by the FPGA) 3.76, bus 2.53, FFT 1.32.
+
+- **The budget of 20 ms on the scope is not proven.** Instructions on a PC are not milliseconds on the scope. U6 and `hdtracebench` give the answer.
+- Two cuts: the search for a record's extremes, a quarter of the time, uses arm64's vector unit (6 to 7 times as fast under emulation, not timed on a scope); and a glyph's soft edges are worked out once (0.2 to 0.35 M a picture).
+- `TestHDPictureCost` fails when a picture takes 10 % more instructions than it did. It needs the kernel's counter and skips with "NOT TESTED" without one; `HD_COST=1` turns that into a failure.
+- Keeping unchanged strips (`render/strip.go` on `cml-dl-gui-perf`) is not used. It is not on main and works on 16-bit pictures. Head and dock are the place for it, after it is on main.
+
+### F7. What a scope does on main before it was checked
+
+Section E9's rule, applied to slice 11: its new touch reader served the F-key interface as well. It is right in every test, but no panel has shown its reports to it, so **the interface that ships keeps the reader of main** (`touch_plain.go`), with its four faults. The new one runs with the touch layout only. `newReader` turns it on for both; whoever sets it names U4's result file.
+
+Active for everybody is only what is the same on the hardware: the plane's registers get the same values in the same order; the extremes are searched with the vector unit; some look-ups are kept instead of repeated; and the web page hides a look control that the scope cannot change.
+
+Watch for this on a unit: a setting that takes longer than 150 ms to commit counts as busy, the record as old (T4), and the plane is hidden for that moment. In the simulator, which is slow, it is seen once in a session. If it flickers on a unit, the 150 ms have to grow.
+
+### F8. Known, and left
+
+- Inversion by SCPI: the record arrives inverted, but the ground tag and the readings do not know it.
+- Screen and page each keep an undo list. A step made on the page cannot be undone on the scope.
+- Lock touch cancels a gesture under way only when the board asks for it.
+- Peaks from 1 MHz read "1000 kHz". The Video trigger's Slope is offered and does nothing. The V axis can read "0.5001".
+- `TestRenderCursors` depends on the test before it (`-shuffle=1`). Fixed on `cml-dl-gui`.
+
+### Next wave: 8, then 12 and 13 together
+
+Read sections 18 to 20 first. The rules "For every slice" in section 12 hold.
+
+**8, drawers and keypad.** Today an open drawer is an empty panel with a coloured edge **whose controls already work**: rows and targets are there, only the drawing is missing. Owns `render/hd_drawer.go`, `render/hd_keypad.go`, their tests.
+- Draws each `touchui.ControlKind`, all states, greyed with its reason; the undo list, which has to scroll; "New since" marks; the keypad.
+- The targets come from what is drawn. `hd_rig_test.go` has the stand-in to replace; `TestHDWhatIsDrawnDoesWhatItSays` must then pass without it.
+- Goldens 02 to 16, 33, 37 to 40 against the frozen pictures. Budgets for `plane_drawer` and one full drawer in `hd_cost_test.go`.
+- Until 8 is in, the layout must not be offered to an owner.
+
+**12, Bus and Measure.** Lane, packet list, measurement table with statistics. Leases for mean and RMS (E7), a bus rate where a decoder measured one, a row for the bus threshold, detection again without going through the drawer.
+
+**13, FFT, zoom, mask, search.** The FFT's plot (empty today), marker with its grip, harmonics, distortion; the mask's band and `FailedAt`. Peaks in the right unit.
+
+**Then, to a complete instrument:** one undo list for screen and page; inversion known to view and tag; fine steps for V/div; the drawn help page; the held plot's menu; Lock touch from the core; the unit check (U1 to U10) and the three board facts; the default.
+
+### Review of the working build
+
+Usability can be reviewed now on Scope with drawers closed: head, dock, drag, zoom, cursors, Focus, undo, knobs, notices, the web page. **Do not send reviewers into drawers, Bus, Measure's table, FFT or Mask before 8, 12 and 13:** they would report what is not drawn yet.
+
+Start (from the core's work tree, with the 800's beside it):
+
+    go run ./cmd/dsodemo -touch -profile ../open-sds800xhd/demo/profile.yaml \
+        -demo ../open-sds800xhd/demo/demo.json -listen 127.0.0.1:18090
+
+- `http://127.0.0.1:18090/demo/` is the bench: the scope's front, keys, knobs and screen. The mouse is one finger.
+- `http://127.0.0.1:18090/` is the scope's own web page.
+- Two fingers, or a script: `POST /api/sim/input`, `{"touch":{"x":400,"y":300,"id":0,"gesture":"down"}}`, then `move` and `up`, `id` 1 for the second finger. Keys: `{"panel":"run"}`. Knobs: `{"panel":"vscale","detents":-1}`. The picture: `GET /api/screen.png`.
+
+What to try, without help from us:
+
+1. First look: which channel is selected, what is the scope triggered on, is it running?
+2. Move CH2 up two divisions. Make its trace larger. Put it back as it was.
+3. Set the trigger where the edge of CH1 is halfway. Wait for a trigger that does not come: is it clear that the trace is old?
+4. Measure the time between two edges with the cursors, by finger and by knob.
+5. Stop. Look at one edge closely. Find the way back to the whole record.
+6. Give the whole screen to the traces, change V/div there, save a picture, leave.
+7. Touch with a palm or three fingers: does anything change?
+8. Do 2 and 3 with the knobs only, then on the web page.
+
+What to judge in the pictures: is the selected channel seen from 1 m; is a number mistaken for another; does anything jump between two pictures; are 0.00 V, "–" and an old value told apart; the four colours for a colour-blind reader. Each finding with the state, the place and what was expected.

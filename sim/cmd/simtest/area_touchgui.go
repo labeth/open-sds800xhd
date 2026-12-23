@@ -6,10 +6,12 @@ import (
 	"context"
 	"fmt"
 	"image"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -42,27 +44,83 @@ func init() {
 	})
 }
 
-// touchGUIStep is one change of the layout: where a finger taps, or the
-// colours' mode that is set, and what is written to MAP 0x0FF then.
+// touchGUIStep is one thing done to the scope, and what comes of it with the
+// layout on: what is written to MAP 0x0FF, where the plane shows through, and a
+// setting read over SCPI.
 type touchGUIStep struct {
 	name  string
-	tap   image.Point
-	mode  int // sys.mode, with no tap
+	do    func(u *uiRig)
 	blank []int
 	plane bool // the plane shows through the plot afterwards
 	left  int  // the plot's right edge
+	ask   string
+	want  float64
 }
 
-// The places are touchui.LayoutOf's.
+// tapping is a tap, and dragging a finger's way in ten steps.
+func tapping(x, y int) func(u *uiRig) {
+	return func(u *uiRig) { u.tapAt(image.Pt(x, y)) }
+}
+
+func dragging(x0, y0, x1, y1 int) func(u *uiRig) {
+	return func(u *uiRig) { u.touchpath(10, [4]int{x0, y0, x1, y1}) }
+}
+
+// pressing is keys, a second apart.
+func pressing(keys ...string) func(u *uiRig) {
+	return func(u *uiRig) {
+		for _, k := range keys {
+			u.ctl(k)
+			time.Sleep(time.Second)
+		}
+	}
+}
+
+func colours(mode int) func(u *uiRig) {
+	return func(u *uiRig) {
+		res := u.setRow("sys.mode", mode)
+		u.h.check("colours", res.OK, "sys.mode %d: %+v", mode, res)
+	}
+}
+
+const (
+	keyTouch  = "key 5 3"
+	scaleAsk  = ":CHAN1:SCAL?"
+	offsetAsk = ":CHAN1:OFFS?"
+)
+
+// The session: fingers, keys and knobs as one would use them. The places are
+// touchui.LayoutOf's, for CH1 alone at 1 V/div.
 var touchGUISteps = []touchGUIStep{
-	{"drawer", image.Pt(116, 565), 0, nil, true, 823},
-	{"drawer-closed", image.Pt(116, 565), 0, nil, true, 1019},
-	{"light", image.Point{}, 1, []int{1}, false, 1019},
-	{"light-drawer", image.Pt(116, 565), 0, nil, false, 823},
-	{"light-drawer-closed", image.Pt(116, 565), 0, nil, false, 1019},
-	{"dark", image.Point{}, 0, []int{0}, true, 1019},
-	{"focus", image.Pt(976, 565), 0, []int{1}, false, 1024},
-	{"focus-left", image.Pt(874, 25), 0, []int{0}, true, 1019},
+	{"drawer", tapping(60, 565), nil, true, 823, "", 0},
+	{"scale", tapping(1000, 127), nil, true, 823, scaleAsk, 2}, // the first row's more
+	{"scale-back", tapping(844, 127), nil, true, 823, scaleAsk, 1},
+	{"cut", tapping(770, 75), []int{1}, false, 823, "", 0}, // the last two divisions
+	{"drawer-closed", tapping(60, 565), []int{0}, true, 1019, "", 0},
+	{"position", dragging(9, 290, 9, 350), nil, true, 1019, offsetAsk, -1},
+	{"undo", tapping(994, 25), nil, true, 1019, offsetAsk, 0},
+	{"knob", pressing("key 0 0 1"), nil, true, 1019, "", 0},
+	{"knob-undone", tapping(994, 25), nil, true, 1019, scaleAsk, 1},
+	{"light", colours(1), []int{1}, false, 1019, "", 0},
+	{"light-drawer", tapping(60, 565), nil, false, 823, "", 0},
+	{"light-drawer-closed", tapping(60, 565), nil, false, 1019, "", 0},
+	{"dark", colours(0), []int{0}, true, 1019, "", 0},
+	{"focus", func(u *uiRig) { // tapped twice
+		time.Sleep(time.Second)
+		u.tapAt(image.Pt(400, 420))
+		time.Sleep(120 * time.Millisecond)
+		u.tapAt(image.Pt(400, 420))
+	}, []int{1}, false, 1024, "", 0},
+	{"focus-left", tapping(871, 25), []int{0}, true, 1019, "", 0},
+	{"locked", func(u *uiRig) { // Tools stay closed
+		pressing(keyTouch)(u)
+		tapping(976, 565)(u)
+	}, nil, true, 1019, "", 0},
+	{"free", pressing(keyTouch), nil, true, 1019, "", 0},
+	// Three fingers at once on three cells do nothing (REQ-DSO-405).
+	{"three", func(u *uiRig) {
+		u.touchpath(3, [4]int{60, 565, 60, 565}, [4]int{348, 565, 348, 565}, [4]int{976, 565, 976, 565})
+	}, nil, true, 1019, "", 0},
 }
 
 func touchMark(name string) string { return "touchgui: " + name + "." }
@@ -83,41 +141,57 @@ func touchGUIHost(ctx context.Context, dir string, on bool) {
 	u.look("start", on, true, 1019)
 	for _, s := range touchGUISteps {
 		u.ctl("mark " + touchMark(s.name))
-		if s.tap == (image.Point{}) {
-			res := u.setRow("sys.mode", s.mode)
-			u.h.check(s.name+"-set", res.OK, "sys.mode %d: %+v", s.mode, res)
-		} else {
-			u.tapAt(s.tap)
-		}
+		s.do(u)
 		time.Sleep(3 * time.Second)
 		u.look(s.name, on, s.plane, s.left)
+		if on && s.ask != "" {
+			got, ok := u.scpiUntil(s.ask, func(r string) bool {
+				v, err := strconv.ParseFloat(strings.TrimSpace(strings.TrimRight(r, "V")), 64)
+				return err == nil && math.Abs(v-s.want) < .03
+			})
+			u.h.check(s.name+"-set", ok, "%s %s, want %g", s.ask, got, s.want)
+		}
 	}
-	// Three fingers at once on three cells do nothing (REQ-DSO-405).
-	u.ctl("mark " + touchMark("three"))
-	u.touchpath(3, [4]int{116, 565, 116, 565}, [4]int{348, 565, 348, 565}, [4]int{976, 565, 976, 565})
-	time.Sleep(3 * time.Second)
-	u.look("three", on, true, 1019)
 	u.ctl("mark touchgui: end")
 }
 
-// look dumps fb0 and, with the layout on, checks where the plane shows
-// through: the plot up to column left, and nothing else.
+// look dumps fb0 and keeps the page's picture of the screen, traces and all.
+// With the layout on it checks where the plane shows through: most of the plot
+// up to column left, less what stands on it, and nothing else.
 // TRLC-LINKS: REQ-HD-014, REQ-HD-018
 func (u *uiRig) look(name string, on, plane bool, left int) {
 	img, rep := u.shot("touchgui-" + name + ".png")
+	if on {
+		pic, err := u.screenPNG(filepath.Join(u.dir, "shots", "screen-"+name+".png"))
+		holes := 0
+		if err == nil {
+			for i := 3; i < len(pic.Pix); i += 4 {
+				if pic.Pix[i] != 0xFF {
+					holes++
+				}
+			}
+		}
+		u.h.check(name+"-screen", err == nil && holes == 0, "the page's picture, traces and all: %v, %d pixels left out", err, holes)
+	}
 	if !u.h.check(name+"-shot", img != nil, "fb0 dumped: %s", rep) || !on {
 		return
 	}
 	plot := image.Rect(19, 50, left, 530)
-	wrong := 0
+	inside, outside := 0, 0
 	for y := range 600 {
 		for x := range 1024 {
-			if through := img.NRGBAAt(x, y).A == 0; through != (plane && image.Pt(x, y).In(plot)) {
-				wrong++
+			switch {
+			case img.NRGBAAt(x, y).A != 0:
+			case image.Pt(x, y).In(plot):
+				inside++
+			default:
+				outside++
 			}
 		}
 	}
-	u.h.check(name+"-plane", wrong == 0, "the plane shows through %v: %v; %d pixels wrong", plot, plane, wrong)
+	share := float64(inside) / float64(plot.Dx()*plot.Dy())
+	u.h.check(name+"-plane", outside == 0 && (plane && share > .9 || !plane && inside == 0),
+		"the plane is to show in %v: %v; it does in %.3f of it, and in %d pixels beside it", plot, plane, share, outside)
 }
 
 // checkTouchGUI checks the writes to the plane's registers of one run.
