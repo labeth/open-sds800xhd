@@ -63,9 +63,15 @@ func (in *inputFacet) Beep(d time.Duration) error {
 	return nil
 }
 
-// SetTouch suspends or resumes the touch controller (spec 08 §7).
+// SetTouch suspends or resumes the touch controller (spec 08 §7); fingers
+// that are down when it is suspended end.
+// TRLC-LINKS: REQ-HD-019
 func (in *inputFacet) SetTouch(on bool) error {
-	if err := panel.SetTouch(on); err != nil {
+	p := (*Board)(in).ui.panel
+	if p == nil {
+		return hal.Refuse("touch switch", "the board is not brought up")
+	}
+	if err := p.SetTouch(on); err != nil {
 		return fmt.Errorf("touch switch: %w", err)
 	}
 	return nil
