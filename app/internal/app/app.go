@@ -44,7 +44,11 @@ func Run() int {
 	log.Printf("start pid %d", os.Getpid())
 	b := scopeboard.New(log)
 	version := platform.VersionPrefix() + "." + appVersion
-	err = scopeapp.Run(ctx, b, options(b, log, version))
+	o := options(b, log, version)
+	if touchAsked() {
+		touchOptions(&o, b, log, ctx.Done())
+	}
+	err = scopeapp.Run(ctx, b, o)
 	if err != nil {
 		log.Printf("bring-up: %v", err)
 		return 1

@@ -15,6 +15,7 @@ import (
 
 	"github.com/labeth/open-dso-core/hal"
 	"github.com/labeth/open-dso-core/sample"
+	"github.com/labeth/open-dso-core/uimodel/touchui"
 	"github.com/labeth/open-sds800xhd/app/internal/acq"
 	"github.com/labeth/open-sds800xhd/app/internal/board"
 	"github.com/labeth/open-sds800xhd/app/internal/counter"
@@ -52,10 +53,14 @@ type Board struct {
 	open    *openBackend // stage 2: the open PL (openpl.go); nil on the vendor image
 
 	ctrSource int
+
+	facts touchui.Board // provenFacts; a test sets others
 }
 
 // New returns the board before bring-up. log is the app's log.
-func New(log *platform.Log) *Board { return &Board{log: log, staged: acq.DefaultSettings()} }
+func New(log *platform.Log) *Board {
+	return &Board{log: log, staged: acq.DefaultSettings(), facts: provenFacts()}
+}
 
 var _ hal.Board = (*Board)(nil)
 

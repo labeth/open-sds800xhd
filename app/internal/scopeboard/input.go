@@ -77,6 +77,19 @@ func (in *inputFacet) SetTouch(on bool) error {
 	return nil
 }
 
+// NoteTouch tells the UI model that somebody touches the screen where the
+// fingers go to Contacts and not to it: its screen saver waits, or ends. The
+// UI model has no call for that, so it hears a key that means nothing, on its
+// own goroutine as every key. It never waits: with the queue full somebody is
+// at the panel anyway.
+// TRLC-LINKS: REQ-HD-019
+func (b *Board) NoteTouch() {
+	select {
+	case b.ui.events <- hal.InputEvent{Source: hal.FromTouch, Kind: hal.KeyEvent, Key: "touch", Down: true}:
+	default:
+	}
+}
+
 // SelectChannel makes channel ch (0-based) the selected channel, the one
 // the panel's shared vertical knobs and their pushes act on, as its channel
 // key does; a V/div or offset set over SCPI selects its channel (spec 07
