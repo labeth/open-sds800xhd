@@ -180,8 +180,10 @@ func TestInputReachesTheModel(t *testing.T) {
 			t.Fatalf("%s %s: %d %v", c.path, c.body, code, out)
 		}
 	}
-	want := []string{"key 5 5 0 1", "key 3 1 3 30", "key 0 1 8 30", "key 0 1 8 30", "key 0 1 4 30", "key 4 2 0 30", "touch 512 300 1",
-		"touch 512 300 40", "touchpath 3 20 10,20,110,20", "touchpath 2 20 500,300,400,300 520,300,620,300"}
+	want := []string{
+		"key 5 5 0 1", "key 3 1 3 30", "key 0 1 8 30", "key 0 1 8 30", "key 0 1 4 30", "key 4 2 0 30", "touch 512 300 1",
+		"touch 512 300 40", "touchpath 3 20 10,20,110,20", "touchpath 2 20 500,300,400,300 520,300,620,300",
+	}
 	if got := m.take(); strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("commands\n%v\nwant\n%v", got, want)
 	}

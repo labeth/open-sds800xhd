@@ -344,9 +344,9 @@ type touchReq struct {
 	Paths [][4]int `json:"paths"`
 }
 
-// command is the model's command for the touch, at least least ms long, and how
+// command is the model's command for the touch, of shortest ms or more, and how
 // long it takes.
-func (q *touchReq) command(least int) (string, time.Duration, error) {
+func (q *touchReq) command(shortest int) (string, time.Duration, error) {
 	at := q.Paths
 	if len(at) == 0 {
 		at = [][4]int{{q.X, q.Y, q.X, q.Y}}
@@ -361,7 +361,7 @@ func (q *touchReq) command(least int) (string, time.Duration, error) {
 			}
 		}
 	}
-	ms := min(max(q.Ms, least), touchMaxMs)
+	ms := min(max(q.Ms, shortest), touchMaxMs)
 	if len(q.Paths) == 0 {
 		return fmt.Sprintf("touch %d %d %d", q.X, q.Y, ms), time.Duration(ms) * time.Millisecond, nil
 	}

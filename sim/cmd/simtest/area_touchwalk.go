@@ -266,6 +266,39 @@ func (w *touchWalk) drawers() {
 	w.head(touchui.HeadUndo)
 	got, ok = w.scpiUntil(scaleAsk, func(r string) bool { return strings.HasPrefix(strings.TrimSpace(r), "1.00") })
 	w.h.check("keypad-undone", ok, "%s %s after Undo", scaleAsk, got)
+	w.single()
+}
+
+// single takes one record: the plot was software's while Single waited, and
+// must not be empty over the record that came then.
+// TRLC-LINKS: REQ-HD-018
+func (w *touchWalk) single() {
+	w.ctl("key 7 3")
+	stopped := w.until(func() bool { r, _ := w.status()["run"].(map[string]any); return r["running"] == false })
+	time.Sleep(3 * time.Second)
+	shots := filepath.Join(w.dir, "shots", "walk-single.png")
+	w.ctl("shotcomp walk-single.png")
+	var pic image.Image
+	var err error
+	for range 25 {
+		if pic, err = readPNG(shots); err == nil {
+			break
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+	if err != nil {
+		w.h.check("single", false, "no picture: %v", err)
+		return
+	}
+	n, plot := 0, touchui.LayoutOf(w.state).Plot.Inset(20) // without the tags at its edges
+	for y := plot.Min.Y; y < plot.Max.Y; y++ {
+		for x := plot.Min.X; x < plot.Max.X; x++ {
+			if r, g, b, _ := pic.At(x, y).RGBA(); r > 0x9000 && g > 0x8000 && b < 0x6000 {
+				n++
+			}
+		}
+	}
+	w.h.check("single", stopped && n > plot.Dx(), "stopped %t; channel 1 has %d pixels over its record", stopped, n)
 }
 
 // tools opens the drawer of each tool.

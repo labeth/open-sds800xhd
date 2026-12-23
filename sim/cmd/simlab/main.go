@@ -67,21 +67,9 @@ func main() {
 		}
 		go func() { defer close(done); run.Attach(ctx, dir) }()
 	} else {
-		r, err := filepath.Abs(*root)
+		spec, err := benchRun(*root, *name, *secs, *touch)
 		if err != nil {
 			log.Fatal(err)
-		}
-		app := filepath.Join(r, "build", "app")
-		if _, err := os.Stat(app); err != nil {
-			log.Fatalf("simlab: %v (run make app, or make simlab)", err)
-		}
-		boot := "guest-boot.sh"
-		if *touch {
-			boot = "guest-boot-touch.sh"
-		}
-		spec := harness.Spec{
-			Name: *name, Secs: *secs, Ports: true, Keep: true,
-			App: app, Hook: filepath.Join(r, "ota", "boot", "extra.sh"), GuestBoot: filepath.Join(r, "sim", boot),
 		}
 		go func() { defer close(done); run.Loop(ctx, spec, !*noRestart) }()
 	}
@@ -111,4 +99,24 @@ func main() {
 	case <-time.After(90 * time.Second):
 		fmt.Println("simlab: the run did not end in time")
 	}
+}
+
+// benchRun is a run of root's app, with the touch layout or as it ships.
+func benchRun(root, name string, secs int, touch bool) (harness.Spec, error) {
+	r, err := filepath.Abs(root)
+	if err != nil {
+		return harness.Spec{}, err
+	}
+	app := filepath.Join(r, "build", "app")
+	if _, err := os.Stat(app); err != nil {
+		return harness.Spec{}, fmt.Errorf("simlab: %w (run make app, or make simlab)", err)
+	}
+	boot := "guest-boot.sh"
+	if touch {
+		boot = "guest-boot-touch.sh"
+	}
+	return harness.Spec{
+		Name: name, Secs: secs, Ports: true, Keep: true,
+		App: app, Hook: filepath.Join(r, "ota", "boot", "extra.sh"), GuestBoot: filepath.Join(r, "sim", boot),
+	}, nil
 }
