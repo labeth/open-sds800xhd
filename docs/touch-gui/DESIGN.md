@@ -1328,6 +1328,7 @@ Active for everybody is only what is the same on the hardware: the plane's regis
 - Inversion by SCPI: the record arrives inverted, but the ground tag and the readings do not know it.
 - Screen and page each keep an undo list. A step made on the page cannot be undone on the scope.
 - Lock touch cancels a gesture under way only when the board asks for it.
+- The first of the two taps for Focus says "Tap twice for Focus", and that stays up in Focus for its seconds.
 - Peaks from 1 MHz read "1000 kHz". The Video trigger's Slope is offered and does nothing. The V axis can read "0.5001".
 - `TestRenderCursors` depends on the test before it (`-shuffle=1`). Fixed on `cml-dl-gui`.
 
