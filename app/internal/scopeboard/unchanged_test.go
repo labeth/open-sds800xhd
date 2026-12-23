@@ -47,7 +47,7 @@ func TestDefaultReadoutIsUnchanged(t *testing.T) {
 		}
 	}
 	if os.Getenv("UPDATE_READOUT") == "1" {
-		if err := os.WriteFile(unchangedGolden, []byte(out.String()), 0o644); err != nil { //nolint:gosec // G306: a repository file
+		if err := os.WriteFile(unchangedGolden, []byte(out.String()), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		return
@@ -79,7 +79,7 @@ func trace(t *testing.T, f *fakePL, b *Board, chs []int) string {
 		} else {
 			reads++
 		}
-		fmt.Fprintf(bus, "%s %x %x %v\n", plane, off, v, write)
+		_, _ = fmt.Fprintf(bus, "%s %x %x %v\n", plane, off, v, write)
 	}
 	used := &sample.Frame{}
 	S := int64(b.eng.Timebase().S)
@@ -92,15 +92,15 @@ func trace(t *testing.T, f *fakePL, b *Board, chs []int) string {
 			if deep := max(w.Span, S); deep > 1_000_000 && w.Span != 2047 && i == 0 {
 				continue // slow
 			}
-			err := b.Readout().Read(t.Context(), hal.ReadRequest{Record: b.status.Record, Windows: []hal.Window{w}}, []*sample.Frame{x}, func() { fmt.Fprintln(bus, "yield") })
+			err := b.Readout().Read(t.Context(), hal.ReadRequest{Record: b.status.Record, Windows: []hal.Window{w}}, []*sample.Frame{x}, func() { _, _ = fmt.Fprintln(bus, "yield") })
 			if err != nil {
 				refused++
-				fmt.Fprintf(frames, "%v\n", err)
+				_, _ = fmt.Fprintf(frames, "%v\n", err)
 				continue
 			}
 			tr := &x.Traces[0]
-			fmt.Fprintln(frames, x.Content, x.Flags, x.SampleS, x.CaptureS, x.AcqDecim, x.Depth, x.WinPoints, x.TriggerAt, x.TrigKind, x.Seq, x.ContentID, x.Status.Done, len(x.Traces))
-			fmt.Fprintln(frames, tr.Ch, tr.Valid, tr.Scale, tr.CodesPerDiv, tr.Format)
+			_, _ = fmt.Fprintln(frames, x.Content, x.Flags, x.SampleS, x.CaptureS, x.AcqDecim, x.Depth, x.WinPoints, x.TriggerAt, x.TrigKind, x.Seq, x.ContentID, x.Status.Done, len(x.Traces))
+			_, _ = fmt.Fprintln(frames, tr.Ch, tr.Valid, tr.Scale, tr.CodesPerDiv, tr.Format)
 			for _, s := range [][]uint16{tr.Codes16, tr.Max16, tr.Min16} {
 				digest := sha256.New()
 				raw := make([]byte, 0, 2*len(s))
@@ -108,7 +108,7 @@ func trace(t *testing.T, f *fakePL, b *Board, chs []int) string {
 					raw = append(raw, byte(v), byte(v>>8))
 				}
 				_, _ = digest.Write(raw)
-				fmt.Fprintf(frames, "%d %x\n", len(s), digest.Sum(nil))
+				_, _ = fmt.Fprintf(frames, "%d %x\n", len(s), digest.Sum(nil))
 			}
 		}
 	}
@@ -127,7 +127,7 @@ func trace(t *testing.T, f *fakePL, b *Board, chs []int) string {
 	if b.open == nil {
 		var tr sample.Trace
 		err := b.Readout().Export(t.Context(), b.status.Record, chs[0], &tr)
-		fmt.Fprintln(frames, "export", err, tr.Valid)
+		_, _ = fmt.Fprintln(frames, "export", err, tr.Valid)
 	}
 	return fmt.Sprintf("%d writes %d reads %d words %d refused bus %x frames %x", writes, reads, f.words, refused, bus.Sum(nil)[:12], frames.Sum(nil)[:12])
 }

@@ -25,7 +25,7 @@ func init() {
 		name: "hdcheck", title: "the owner's check program: writes, result, recovery",
 		runs: func(e *env) []harness.Spec {
 			return []harness.Spec{{
-				Name: e.prefix + "hdcheck", Secs: 280, SimdArgs: "-signals C1=square,1e3,3,1.5",
+				Name: e.prefix + "hdcheck", Secs: 280, SimdArgs: "-afe real,seed=1 -signals C1=square,1e3,3,1.5",
 				Guest: filepath.Join(e.root, "sim", "guest", "hdcheck.sh"),
 				Files: map[string]string{"hdcheck": filepath.Join(e.root, "build", "hdcheck")},
 			}}
@@ -140,7 +140,10 @@ func hdcheckReport(r *harness.Run) []harness.Result {
 	var rep struct {
 		End      string `json:"end"`
 		Restored bool   `json:"registers_restored"`
-		Results  []struct {
+		Board    struct {
+			ReducedReadout string `json:"reduced_readout"`
+		}
+		Results []struct {
 			ID, Verdict, Finding string
 			Numbers              []struct {
 				Name  string
@@ -165,6 +168,12 @@ func hdcheckReport(r *harness.Run) []harness.Result {
 		}
 	}
 	res := []harness.Result{harness.Pass(name, c, strings.Join(line, "; "))}
+	const fact = "reduced readout held against the whole record"
+	if f := rep.Board.ReducedReadout; f != "yes" {
+		res = append(res, harness.Fail(name, fact, "%q", f))
+	} else {
+		res = append(res, harness.Pass(name, fact, f))
+	}
 	if records <= 0 {
 		return append(res, harness.Fail(name, "records beside the software traces", "none"))
 	}
