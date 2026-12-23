@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
@@ -24,7 +23,7 @@ import (
 	"github.com/labeth/open-sds800xhd/app/internal/scpi"
 )
 
-// The page of this scope with the touch layout has the drawers of its screen,
+// The page of this scope has the drawers of its screen,
 // each control of them and no other (REQ-DSO-418), for this scope's channels,
 // record word, probes and defaults, in the states that change the drawers. It
 // offers no typeface, which the layout fixes.
@@ -81,20 +80,7 @@ func TestTouchDrawers(t *testing.T) {
 	}
 }
 
-// The scope as it is delivered does not announce the drawers: its page is
-// today's until the touch layout is switched on.
-func TestNoTouchDrawersYet(t *testing.T) {
-	h := webserver.New(fakeScope(t)).Handler()
-	for path, want := range map[string]int{"/api/drawers": http.StatusNotFound, "/api/caps": http.StatusOK} {
-		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, http.NoBody))
-		if rec.Code != want || strings.Contains(rec.Body.String(), `"drawers"`) {
-			t.Errorf("%s: %d %.80s", path, rec.Code, rec.Body)
-		}
-	}
-}
-
-// touchScope is fakeScope with the touch layout on a 1024 x 600 screen and
+// touchScope is fakeScope with the touch layout on its 1024 x 600 screen and
 // its page's drawers.
 func touchScope(t *testing.T) (http.Handler, *panel.Controller, *instrument.Model) {
 	t.Helper()
@@ -120,11 +106,14 @@ func touchScope(t *testing.T) (http.Handler, *panel.Controller, *instrument.Mode
 	pc.SetFrameSource(frames.WithFrame)
 	m := &render.Metrics1024x600
 	pc.SetScreen(m.W, m.H)
-	pc.SetTouchLayout(m)
+	hd, err := pc.EnableHD(panel.HDOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
 	var board hal.Board = b
 	sc := scopeweb.New(scopeweb.Config{
 		Board: board, Instrument: ctl, Frames: frames, Version: "test", Product: "open-sds800xhd", UI: pc,
-		Probes: frontend.Probes(), BWLimits: frontend.BWLimits(), Drawers: panel.NewTouchPage(pc, nil),
+		Probes: frontend.Probes(), BWLimits: frontend.BWLimits(), Drawers: panel.NewTouchPage(pc, hd),
 	}).WithCaps()
 	return webserver.New(sc).Handler(), pc, ctl
 }

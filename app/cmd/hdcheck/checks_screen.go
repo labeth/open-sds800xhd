@@ -240,7 +240,7 @@ func judgeTraces(res *result, m traceRuns) string {
 	}
 	res.num("channels acquired", float64(m.channels), "")
 	res.num("records read a second while drawing", m.rate, "/s")
-	res.note("Measured with the touch layout's own trace drawer, always four traces of made-up signals, today's interface around them.")
+	res.note("Measured with the touch layout's own trace drawer, always four traces of made-up signals, its frame around them.")
 	res.note("Enough: every scene at %d pictures a second from at most %.0f %% of one core, its slowest one in twenty under %d ms.",
 		hdtracebench.WantRate, 100*hdtracebench.WantShare, 1000/hdtracebench.WantRate)
 	still, running := hdtracebench.Fast(m.still), hdtracebench.Fast(m.running)

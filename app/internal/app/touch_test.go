@@ -24,24 +24,17 @@ import (
 	"github.com/labeth/open-sds800xhd/app/internal/scopeboard"
 )
 
-// The switch is off unless it is exactly "1", and off the app's options have
-// nothing of the touch layout: the core's own display and touch events.
+// The app's options have the board's own screen and its facts for the layout.
 // TRLC-LINKS: REQ-HD-018
-func TestTouchLayoutIsOff(t *testing.T) {
-	for v, want := range map[string]bool{"": false, "0": false, "true": false, "11": false, "1": true} {
-		t.Setenv(touchSwitch, v)
-		if touchAsked() != want {
-			t.Errorf("%s=%q: %v", touchSwitch, v, !want)
-		}
-	}
+func TestTouchOptions(t *testing.T) {
 	b, log := scopeboard.New(&platform.Log{}), &platform.Log{}
 	o := options(b, log, "0")
-	if o.Display.Touch != nil || o.Touch != nil {
-		t.Error("the options without the switch have a touch layout")
-	}
 	touchOptions(&o, b, log)
 	if o.Display.Touch == nil || o.Touch == nil {
-		t.Error("the options with the switch have none")
+		t.Fatal("the options have no touch layout")
+	}
+	if got := o.Touch(nil); got.Board != b.TouchFacts() || got.Contacts != nil {
+		t.Errorf("before the bring-up: %+v", got)
 	}
 }
 
@@ -131,13 +124,15 @@ func TestTouchLoopOnASimulatedScope(t *testing.T) {
 	up, ended := make(chan *scopeapp.Env, 1), make(chan error, 1)
 	scr := newScreenFake()
 	in := &contactsFake{wake: make(chan struct{}, 1)}
-	go func() {
-		ended <- simdemo.Run(ctx, profile, d, simdemo.Options{
-			Version: "test", Started: func(_ *simboard.Board, env *scopeapp.Env) { up <- env },
-			Touch:       func(*scopeapp.Env) coreui.HDOptions { return coreui.HDOptions{Contacts: in} },
-			TouchScreen: func() (scopeapp.TouchScreen, error) { return scr, nil },
-		})
-	}()
+	so := simdemo.Options{Version: "test", Started: func(_ *simboard.Board, env *scopeapp.Env) { up <- env }}
+	b, err := simdemo.Board(profile, d, so)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := simdemo.Compose(d, so, b)
+	o.Touch = func(*scopeapp.Env) coreui.HDOptions { return coreui.HDOptions{Contacts: in} }
+	o.Display.Touch = func() (scopeapp.TouchScreen, error) { return scr, nil }
+	go func() { ended <- scopeapp.Run(ctx, b, o) }()
 	var env *scopeapp.Env
 	select {
 	case env = <-up:

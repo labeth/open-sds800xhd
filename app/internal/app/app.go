@@ -45,9 +45,7 @@ func Run() int {
 	b := scopeboard.New(log)
 	version := platform.VersionPrefix() + "." + appVersion
 	o := options(b, log, version)
-	if touchAsked() {
-		touchOptions(&o, b, log)
-	}
+	touchOptions(&o, b, log)
 	err = scopeapp.Run(ctx, b, o)
 	if err != nil {
 		log.Printf("bring-up: %v", err)
