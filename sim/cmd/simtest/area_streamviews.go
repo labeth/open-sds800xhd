@@ -323,9 +323,9 @@ func midiDataBytes(s int) int {
 	return 2
 }
 
-// rawFrameSince fetches the app's next record after seq as v2 raw samples.
+// rawFrameSince fetches the app's next record after seq as raw samples.
 func (u *uiRig) rawFrameSince(seq uint64) (*sample.Frame, []byte, error) {
-	req, err := http.NewRequestWithContext(u.ctx, http.MethodGet, fmt.Sprintf("%s/api/frame.bin?v=2&raw=1&waitms=2000&since=%d", webBase, seq), nil)
+	req, err := http.NewRequestWithContext(u.ctx, http.MethodGet, fmt.Sprintf("%s/api/frame.bin?raw=1&waitms=2000&since=%d", webBase, seq), nil)
 	if err != nil {
 		return nil, nil, err
 	}

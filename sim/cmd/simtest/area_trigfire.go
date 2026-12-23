@@ -211,9 +211,9 @@ func trigfireHost(ctx context.Context, dir string) {
 		if !c.fires && strings.Contains(c.form, "normal") {
 			ok := stat != statTrigd && stat != "Auto"
 			rowf("SCPI", c.typ, c.form+": status", "Arm or Ready", stat, ok)
-			b, _ := get("/api/frame.bin?v=2&waitms=10")
+			b, _ := get("/api/frame.bin?waitms=10")
 			fr, _ := wire.DecodeFrame2(b)
-			b, _ = get(fmt.Sprintf("/api/frame.bin?v=2&waitms=2000&since=%d", fr.Header.Seq))
+			b, _ = get(fmt.Sprintf("/api/frame.bin?waitms=2000&since=%d", fr.Header.Seq))
 			nx, err := wire.DecodeFrame2(b)
 			still := err == nil && (nx.Header.Unchanged || nx.Header.Seq == fr.Header.Seq)
 			rowf("web", c.typ, c.form, "no new frame in 2 s", fmt.Sprintf("seq %d → %d (unchanged %v)", fr.Header.Seq, nx.Header.Seq, nx.Header.Unchanged), still)
@@ -254,10 +254,10 @@ func trigfireHost(ctx context.Context, dir string) {
 	_, _ = scpiQuery(ctx, base+":TRIG:EDGE:SLOP RIS;:TRIG:EDGE:LEV 1.5;:TRIG:MODE NORM")
 	time.Sleep(2 * time.Second)
 	modeBefore, _ := scpiQuery(ctx, ":TRIG:MODE?")
-	b, _ := get("/api/frame.bin?v=2&waitms=10")
+	b, _ := get("/api/frame.bin?waitms=10")
 	before, _ := wire.DecodeFrame2(b)
 	_, _ = scpiQuery(ctx, ":TRIG:MODE FTRIG")
-	b, _ = get(fmt.Sprintf("/api/frame.bin?v=2&waitms=3000&since=%d", before.Header.Seq))
+	b, _ = get(fmt.Sprintf("/api/frame.bin?waitms=3000&since=%d", before.Header.Seq))
 	after, err := wire.DecodeFrame2(b)
 	forced := err == nil && !after.Header.Unchanged && after.Header.Seq != before.Header.Seq
 	mode, _ := scpiQuery(ctx, ":TRIG:MODE?")
@@ -270,11 +270,11 @@ func trigfireHost(ctx context.Context, dir string) {
 	_, _ = scpiQuery(ctx, base+":TRIG:EDGE:SLOP RIS;:TRIG:EDGE:LEV 0.5;:TRIG:EDGE:HLDT 0.5;:TRIG:EDGE:HOLD TIME;:TRIG:MODE NORM")
 	time.Sleep(2 * time.Second)
 	var seqs []uint64
-	b, _ = get("/api/frame.bin?v=2&waitms=10")
+	b, _ = get("/api/frame.bin?waitms=10")
 	fr, _ := wire.DecodeFrame2(b)
 	start := time.Now()
 	for time.Since(start) < 4*time.Second && ctx.Err() == nil {
-		b, _ = get(fmt.Sprintf("/api/frame.bin?v=2&waitms=1500&since=%d", fr.Header.Seq))
+		b, _ = get(fmt.Sprintf("/api/frame.bin?waitms=1500&since=%d", fr.Header.Seq))
 		if g, err := wire.DecodeFrame2(b); err == nil && !g.Header.Unchanged {
 			fr = g
 			seqs = append(seqs, g.Header.Seq)
@@ -339,7 +339,7 @@ func scpiTrigPos(ctx context.Context, level float64, dir int) (string, bool) {
 	return fmt.Sprintf("time 0 %+.2f samples after the crossing (%.3g ns)", e, e*dt*1e9), e >= -0.25 && e <= 1.25
 }
 
-// webTrigPos reads a new v2 frame and reports where the crossing nearest
+// webTrigPos reads a new frame and reports where the crossing nearest
 // its trigger lies.
 func webTrigPos(ctx context.Context, get func(string) ([]byte, int), level float64, dir int) (string, bool, bool) {
 	fr, ok := webFrame(ctx, get, func(fr wire.Frame) bool { return traceOf(fr, 0) != nil })

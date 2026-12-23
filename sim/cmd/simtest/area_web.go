@@ -22,7 +22,7 @@ import (
 
 // The web area serves the shared web page and API from this scope: the
 // in-guest board test drives the core's web scope over the board (the
-// conformance suite, caps, v2 frames, settings), and the app's run serves
+// conformance suite, caps, frames, settings), and the app's run serves
 // the page on the published port, where the host loads it, reads caps and
 // frames, sets controls and checks that SCPI and the web agree.
 //
@@ -30,7 +30,7 @@ import (
 // and sweeps its Menus, and checks the record download (area_web_remote.go).
 func init() {
 	register(area{
-		name: "web", title: "web: page, caps, frames v2, settings, web and SCPI agree, phone remote, record.bin",
+		name: "web", title: "web: page, caps, frames, settings, web and SCPI agree, phone remote, record.bin",
 		runs: func(e *env) []harness.Spec {
 			return []harness.Spec{
 				{
@@ -106,7 +106,7 @@ func (h hostLog) check(c string, ok bool, format string, a ...any) bool {
 }
 
 // webHost runs the host's checks against the app while it runs: the page,
-// caps, v2 frames of the injected signals, settings both ways between the
+// caps, frames of the injected signals, settings both ways between the
 // web and SCPI, and the page in a browser.
 func webHost(ctx context.Context, e *env, dir string) {
 	f, err := os.Create(filepath.Join(dir, webHostFile)) //nolint:gosec // G304: the run's own directory
@@ -180,10 +180,10 @@ func webHost(ctx context.Context, e *env, dir string) {
 	h.check("caps-features", caps.Features["counter"].OK && caps.Features["segments"].OK && !caps.Features["stacker"].OK && caps.Features["stacker"].Why != "",
 		"present %v; stacker: %s", feats, caps.Features["stacker"].Why)
 
-	// C2 on through the web, then both injected signals in v2 frames
+	// C2 on through the web, then both injected signals in frames
 	post("/api/set", `{"control":"on","ch":1,"value":1}`)
 	fr, ok := webFrame(ctx, get, func(fr wire.Frame) bool { return traceOf(fr, 0) != nil && traceOf(fr, 1) != nil })
-	if h.check("frames", ok, "a v2 frame with C1 and C2 (%d traces)", len(fr.Traces)) {
+	if h.check("frames", ok, "a frame with C1 and C2 (%d traces)", len(fr.Traces)) {
 		lo1, hi1 := swingOf(traceOf(fr, 0))
 		lo2, hi2 := swingOf(traceOf(fr, 1))
 		h.check("frame-c1", math.Abs(lo1+1) < 0.1 && math.Abs(hi1-1) < 0.1, "C1 decodes to %.3f … %.3f V (the ±1 V square)", lo1, hi1)
@@ -194,7 +194,7 @@ func webHost(ctx context.Context, e *env, dir string) {
 	}
 
 	// the web sets, SCPI reads back; SCPI sets, the web reads back
-	out := post("/api/set", `{"control":"vdiv2","value":0.5}`)
+	out := post("/api/set", `{"control":"vdiv","ch":1,"value":0.5}`)
 	h.check("set-web", out["ok"] == true, "C2 to 0.5 V/div from the page: %v", out)
 	var reply string
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline) && ctx.Err() == nil; time.Sleep(200 * time.Millisecond) {
@@ -225,17 +225,17 @@ func webHost(ctx context.Context, e *env, dir string) {
 	out = post("/api/set", `{"control":"vdiv","ch":3,"value":0.3}`)
 	h.check("refused", out["ok"] == false && out["err"] != "", "0.3 V/div refused: %v", out["err"])
 	b, code = get("/api/frame.bin?cols=100")
-	h.check("v1-served-v2", code == http.StatusOK && strings.HasPrefix(string(b), string(wire.FrameMagic2[:])), "a v1 frame request: %d, magic %.4q", code, b)
+	h.check("frame-columns", code == http.StatusOK && strings.HasPrefix(string(b), string(wire.FrameMagic2[:])), "a frame reduced to columns: %d, magic %.4q", code, b)
 
 	browserPage(ctx, e, h)
 }
 
-// webFrame polls v2 frames until one satisfies fn (a change is committed
+// webFrame polls frames until one satisfies fn (a change is committed
 // at the owner loop's next pass), for up to 20 s.
 func webFrame(ctx context.Context, get func(string) ([]byte, int), fn func(wire.Frame) bool) (wire.Frame, bool) {
 	var fr wire.Frame
 	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline) && ctx.Err() == nil; {
-		b, code := get(fmt.Sprintf("/api/frame.bin?v=2&waitms=1500&since=%d", fr.Header.Seq))
+		b, code := get(fmt.Sprintf("/api/frame.bin?waitms=1500&since=%d", fr.Header.Seq))
 		if code != http.StatusOK {
 			time.Sleep(200 * time.Millisecond)
 			continue
@@ -310,7 +310,7 @@ type pageRun struct {
 
 // browserPage loads the shared page in a headless browser against the app
 // (the core's page driver, webclient/pageload_browser.mjs): four channels
-// built from caps, frames read in wire v2 and drawn at the injected
+// built from caps, frames read and drawn at the injected
 // signals' volts, a V/div step on C1 that reaches the scope, and no page
 // error or failed API reply. Without node or Playwright the case says so
 // (a failure with SIM_REQUIRE_BROWSER set).

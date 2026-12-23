@@ -122,7 +122,7 @@ func webRemote(u *uiRig) {
 }
 
 // webRecord fetches /api/record.bin while the scope runs and checks it
-// against the record it captures (the raw v2 frame's length and sample
+// against the record it captures (the raw frame's length and sample
 // interval), the status (timebase, V/div) and the caps (the codes' format
 // gives the 8-bit view's volts per code), and the injected signals' volts;
 // after a SINGLE the stopped scope captures no record after the request,
@@ -202,7 +202,7 @@ func webRecord(u *uiRig) {
 	u.until(func() bool { return running(u.status()) })
 }
 
-// rawLen is a v2 frame's record length.
+// rawLen is a frame's record length.
 func rawLen(fr wire.Frame) int {
 	n := 0
 	for _, t := range fr.Traces {
