@@ -10,19 +10,20 @@ import (
 )
 
 // Every key and knob of the panel reaches the UI model under one of its
-// names, or is one the UI model has no job for; the shared vertical knobs
+// names, or under the panel's own where only this panel has it; the shared
+// vertical knobs
 // and their pushes act on the channel whose key was pressed last.
 func TestPanelInputNames(t *testing.T) {
 	p := new(names)
-	unused := map[string]bool{
+	own := map[string]bool{
 		"digital": true, "navigate": true, "nav-prev": true, "nav-stop": true,
-		"nav-next": true, "quick": true, "roll": true, "clear": true, "touch": true, "hpos-push": false,
+		"nav-next": true, "quick": true, "roll": true, "clear": true, "touch": true,
 	}
 	for _, k := range panel.Keys() {
 		ev, ok := p.translate(hal.InputEvent{Kind: hal.KeyEvent, Key: k, Down: true})
-		if unused[k] {
-			if ok {
-				t.Errorf("key %s reached the UI model as %q", k, ev.Key)
+		if own[k] {
+			if !ok || ev.Key != k {
+				t.Errorf("key %s reached the UI model as %q (%v)", k, ev.Key, ok)
 			}
 			continue
 		}
@@ -52,12 +53,12 @@ func TestPanelInputNames(t *testing.T) {
 	}
 }
 
-// forward drops what the UI model has no key for and closes with its
+// forward drops what the UI model has no knob for and closes with its
 // source.
 func TestForwardNames(t *testing.T) {
 	src := make(chan hal.InputEvent, 4)
 	dst := make(chan hal.InputEvent, 4)
-	src <- hal.InputEvent{Kind: hal.KeyEvent, Key: "digital", Down: true}
+	src <- hal.InputEvent{Kind: hal.KnobEvent, Knob: "no-such", Steps: 1}
 	src <- hal.InputEvent{Kind: hal.KeyEvent, Key: "autoset", Down: true}
 	close(src)
 	new(names).forward(src, dst)

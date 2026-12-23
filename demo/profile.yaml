@@ -64,7 +64,8 @@ inputs:
   keys: [run, single, auto, trigauto, trignormal, defaultsetup, print, menu, measure, cursors, math,
     ref, acquire, display, saverecall, trigmenu, utility, ch1, ch2, ch3, ch4, triglvlpush, tdivpush,
     horizpospush, adjustpush, ch1vdivpush, ch2vdivpush, ch3vdivpush, ch4vdivpush, ch1pospush,
-    ch2pospush, ch3pospush, ch4pospush]
+    ch2pospush, ch3pospush, ch4pospush,
+    digital, navigate, nav-prev, nav-stop, nav-next, quick, roll, clear, touch]
   knobs: [tdiv, horizpos, triglevel, adjust, ch1vdiv, ch2vdiv, ch3vdiv, ch4vdiv, ch1pos, ch2pos,
     ch3pos, ch4pos]
   lamps: [adjust, ch1, ch2, ch3, ch4, cursors, measure, math, ref, decode, auto, normal, single,
