@@ -51,6 +51,21 @@ Only some checks: add for example `-only U1,U2,U3`. These three decide the layou
 
 "NOT ANSWERED" is a useful result: it means that the scope's own picture and your answer did not settle it.
 
+## The trigger types
+
+Not part of `hdcheck`. The interface offers every type, and most of them have only run in the simulator. With the open firmware's normal interface, channel 1 on the probe compensation output, 500 µs/div, level at half height, Trigger Mode **Normal**:
+
+| Type | Expected |
+|---|---|
+| Edge, rising and falling | stands still on that edge |
+| Pulse width: longer than 100 µs; then shorter than 100 µs | triggers; then does not |
+| Interval, its limit set on the web page: longer than 100 µs; then shorter | triggers; then does not |
+| Slope, Window, Runt, Nth edge, Dropout | note whether it triggers and where the T stands |
+| Pattern, Qualified, Delay | the normal interface refuses them until a channel is given ("Not taken"); the touch layout gives one. Note what happens |
+| Setup/hold, Video, I²C, SPI, UART, CAN, LIN | choosing them must not stop or hang the scope. A signal is needed for more |
+
+After each type go back to Edge: it must trigger again. Write down the type, "triggers", "does not" or "refused", and photograph what is odd.
+
 ## If something goes wrong
 
 - The picture hangs: wait two minutes; the second process ends it. Or switch off and on.

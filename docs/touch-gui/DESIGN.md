@@ -1,7 +1,7 @@
 # SDS800X HD touch interface: build specification
 
 Status: **frozen**, round 3. This is what gets built. It replaces the proposals of rounds 1 and 2.
-**Amended 2026-12-22 after the first slices: section 18 decides, and sentences it replaces are marked "Superseded". Sections 12 and 13 have an update of their own.** **Amended again 2026-12-23 after the second wave: section 19 decides over section 18.**
+**Amended 2026-12-22 after the first slices: section 18 decides, and sentences it replaces are marked "Superseded". Sections 12 and 13 have an update of their own.** **Amended again 2026-12-23 after the second wave: section 19 decides over section 18, section 20 over 19, and section 21 over all of them.**
 Nothing here is product code yet, and nothing has run on a real scope. A statement marked **[unit]** is an assumption about the hardware that only a real scope can prove; section 13 lists the checks.
 
 Pictures: `../shots/hd/overview.png` (labelled sheet), `NN_name.png` (1024x600, native), `NN_name_touch.png` (with 9 mm fingers and the touch targets). In this text "(07)" means the picture whose name starts with 07. Older rounds are in `../shots/hd/round1/` and `round2/`.
@@ -1373,3 +1373,123 @@ What to try, without help from us:
 8. Do 2 and 3 with the knobs only, then on the web page.
 
 What to judge in the pictures: is the selected channel seen from 1 m; is a number mistaken for another; does anything jump between two pictures; are 0.00 V, "–" and an old value told apart; the four colours for a colour-blind reader. Each finding with the state, the place and what was expected.
+
+## 21. Decisions after the fourth wave (2026-12-23)
+
+Slices 8 (drawers, keypad), 12 (Bus, Measure) and 13 (FFT, Mask, Zoom, Focus, Print) are in. Every workspace and every drawer is drawn and works. **The working build can be reviewed as a whole now, in the simulator and in the demo.** It is not ready for an owner: nothing here has run on a real scope, and the switch stays off.
+
+### G1. Drawers are laid out by kind, not in fixed rows
+
+Rows of 61 px at the full width made the frozen two-column drawers impossible. `touchui.ControlRects` is the one place that gives every control its rectangle; layout, drawing and targets all use it.
+
+| Seen | Decided |
+|---|---|
+| Tools and Readings as tiles | Two columns of tiles. Tools is one page: 12 tiles under the headings View, Analyse and Instrument. Readings are two pages |
+| A choice of four long names | Rule `touchui.LongNames`: when the names do not fit in one row, a choice gets two rows, or becomes a stepper where the drawer has no room. Tested in all five typefaces |
+| Memory showed nothing chosen | The list is Auto, the decades, the deepest, and always the depth that is set |
+| Undo could not scroll and had no ages | It scrolls under the finger. Each step says how long ago it was |
+| The keypad was drawn and could not be reached | A tap on a number opens it. The limits and units come from the row. Numbers, delays, bytes and addresses can be typed |
+| "Bytes to match" and Help led to a refusal | Bytes to match has the hex keypad. Help is greyed: "It is on the web page" |
+| "New since" marks | **Dropped.** Only our own plan of the waves named them; the frozen design does not have them, and nothing records when a setting was new to somebody |
+| Row names | One name everywhere: "+Width" and "−Width" also in the trigger's rows and notices |
+
+### G2. Texts fit by construction
+
+- A long notice goes on below the head, up to four more lines. It is no longer cut.
+- `TestHDDrawersOfAWholeScope` runs the 800's profile **with the touch layout on**, opens every page of every drawer in every workspace, for every trigger type, protocol, layer and choice, and checks every text in five typefaces. Before, it ran without the touch layout and never saw the rows that only this layout has: the simulator showed "Rectang…" and the test did not. It now fails for that word.
+- Skins change colours only; the drawn controls are compared with goldens in four skins.
+
+### G3. Trigger types: why the demo has two and the scope has all
+
+- The **demo** (`dsodemo`) runs on a software board that can only trigger on edges and pulse widths, so it offers these two. That is right.
+- The **scope** and the full simulator offer 18: Edge, Pulse width, Slope, Video, Window, Interval, Dropout, Runt, Pattern, Qualified, Nth edge, Delay, Setup/hold, I²C, SPI, UART, CAN and LIN are chosen one by one by finger in the simulator (area `touchwalk`).
+- That found a real fault: **Pattern, Qualified and Delay could not be chosen**. As the scope has them by default, no channel counts in the pattern, and the qualifier is the edge's own channel; the board refuses both. Chosen on the touch screen they now get the trigger's channel, and another channel as the qualifier. Settings that can run stay as they were. The interface that ships has the same fault and was left alone.
+- What a pattern or a qualifier consists of cannot be set on the screen yet, only by SCPI and on the web page. The drawer says so: "This type's limits cannot be set here".
+
+### G4. Truth
+
+- A measurement that needs the samples asks for them (`LeaseMeasure`). From a reduced record mean and RMS show "–" rather than a value that is off.
+- The FFT's list goes grey one second after its last spectrum, not at once: a spectrum is not worked out for every picture.
+- The mask's band stands at the trigger, and the two outermost columns are not tested and not drawn.
+- A mask test that was paused goes on as it was. "Stop" became "Go on" before.
+- When main's mask rules come in (skipped frames, the basis with the serial mode), main's `engine/framemask.go` replaces the copy here.
+
+### G5. Cost
+
+Millions of instructions for one picture on the PC, measured after the cuts. The budget is 10 % above.
+
+| Picture | Measured | Budget |
+|---|---|---|
+| Scope | 4.79 | 5.3 |
+| Cursors | 4.80 | 5.3 |
+| Zoom | 5.24 | 5.8 |
+| Measure; with Add open | 5.30; 5.63 | 5.85; 6.2 |
+| Bus; long list | 3.50; 5.57 | 3.9; 6.15 |
+| FFT; log; in Focus | 3.53; 3.56; 2.57 | 3.9; 3.95; 2.85 |
+| Mask; failed | 3.43; 3.53 | 3.8; 3.9 |
+| Focus | 4.57 | 5.05 |
+| Maths | 3.79 | 4.2 |
+| Traces by the FPGA; with a drawer | 3.53; 3.83 | 3.9; 4.2 |
+| Readings; types; keypad | 4.02; 3.77; 3.78 | 4.45; 4.15; 4.15 |
+
+Of the four budgets that slice 8 had raised, maths is back at 4.2 and the drawer over the plane at 4.2 (it wanted 4.45 and 4.6), after soft edges are worked out once for each word. FFT and Mask cost more than in section 20 because they were empty then. As before: instructions on a PC are not milliseconds on the scope.
+
+### G6. Known, and left
+
+Reviewers need not report these.
+
+- The demo offers two trigger types (G3). What a pattern, a qualifier or a delay consists of, and the limits of Window, Interval, Dropout, Runt, Nth edge and Setup/hold, cannot be set on the screen.
+- The Trigger drawer offers Slope and level for types that have none: Video and the bus types.
+- Spectrogram, Bode and Sound can be chosen, have settings, and have no picture on this scope; the plot says so.
+- The packet list keeps packets of earlier captures; their time is "–".
+- The bus's bit rate is not shown. Help and the held trace's menu are not there. V/div has no fine steps.
+- In a running mask test that goes on after a failure, the plot does not mark where; only "Stop" marks it. Captures that were not tested are not counted.
+- Print has no marker readout. A harmonic's name can be missing at the left edge of the spectrum.
+- "Clear R1 and R2" can be pressed with nothing stored (fixed on main).
+- A frequency whose period is half the window or longer changes between a number and "not periodic".
+- A standard deviation far below the resolution reads as picohertz (main has the rule that shows 0).
+- Screen and web page have an undo list each.
+- Inversion by SCPI: ground tag and readings do not know it. This scope cannot invert by itself.
+- Pictures need a USB stick; the demo has none, and the button says so.
+
+### G7. Review of the working build
+
+Everything may be reviewed: all five workspaces, every drawer, the keypad, Undo, Focus, the web page. Not a subject yet: speed and the feel of touch, which only the scope can show.
+
+Start, from the core's work tree with the 800's beside it:
+
+    cd /home/labeth/ws/wt-cmldlgui/hunt/hd-int/open-dso-core
+    go run ./cmd/dsodemo -touch -profile ../open-sds800xhd/demo/profile.yaml \
+        -demo ../open-sds800xhd/demo/demo.json -listen 127.0.0.1:18090
+
+`http://127.0.0.1:18090/demo/` is the scope's front (the mouse is one finger), `/` the web page. Two fingers, keys and knobs by script: section 20, "Review of the working build".
+
+Tasks, without help from us. Note for each: done or not, wrong taps, where the person looked first.
+
+1. Which channel is selected, what is the trigger, is it running?
+2. Move CH2 up two divisions, make its trace larger, put both back as they were with one control.
+3. Set CH1 to exactly 2 V/div by typing. Type a value that is not allowed.
+4. Set the trigger on the falling edge, halfway up. Then to pulses shorter than 1 µs.
+5. Read rise time and duty cycle of CH1. Keep both on the screen. Remove one.
+6. Measure the time between two edges with the cursors, by finger and by knob.
+7. Look at one edge closely, move along the record, go back to the whole.
+8. Channel 3 carries a bus: find out which one and what it says. Set it up by hand as UART, change the speed, look at one packet, show only errors.
+9. Find the frequency and level of the third harmonic. Look at the lowest 10 % of the spectrum.
+10. Build a mask around CH1 that stops when it fails. Make it fail (move the trigger level or the delay, or make the tolerance small). Say where it failed, then go on.
+11. Compare min, max and deviation of two measurements. Start the statistics again.
+12. Store a reference, change the scale, compare, clear it.
+13. Go back to how it was five steps ago.
+14. Save a setup, change a lot, recall it.
+15. Give the whole screen to the traces, change V/div there, leave.
+16. Change to the light look. Is every state still told apart? Repeat with the colour-blind traces.
+17. Do 2, 4 and 6 with keys and knobs only, then on the web page.
+
+Judge the pictures by section 20's list. Pictures of the simulator's walk through every workspace, drawer page and trigger type: `handover/shots/hd/sim/walk-*.png`.
+
+### G8. Before the owner's unit check
+
+1. Bring `hd-touch` onto main, run everything again, and show once more that nothing changes with the switch off.
+2. Act on the review.
+3. Build `hdcheck` from the result, and run it in the simulator once.
+4. The owner runs U1 to U10, then the trigger types (`UNIT-CHECK.md`).
+5. Set the board facts that passed (`narrowPlane`, `fastTraces`, `reducedReadout`, `newReader`), each naming its result file. Only then can the switch be offered.
