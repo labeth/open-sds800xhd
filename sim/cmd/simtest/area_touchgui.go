@@ -158,7 +158,23 @@ func touchGUIHost(ctx context.Context, dir string) {
 // stands on it, and nothing else.
 // TRLC-LINKS: REQ-HD-014, REQ-HD-018
 func (u *uiRig) look(name string, plane bool, left int) {
-	img, rep := u.shot("touchgui-" + name + ".png")
+	plot := image.Rect(19, 50, left, 530)
+	var img *image.NRGBA
+	var rep string
+	var share float64
+	var outside int
+	settled := func() bool {
+		if img, rep = u.shot("touchgui-" + name + ".png"); img == nil {
+			return false
+		}
+		share, outside = throughPlane(img, plot)
+		return outside == 0 && (plane && share > .9 || !plane && share == 0)
+	}
+	ok := settled()
+	for n := 0; !ok && n < 5; n++ { // a dump can fall into the copying of a picture
+		time.Sleep(time.Second)
+		ok = settled()
+	}
 	pic, err := u.screenPNG(filepath.Join(u.dir, "shots", "screen-"+name+".png"))
 	holes := 0
 	if err == nil {
@@ -172,8 +188,14 @@ func (u *uiRig) look(name string, plane bool, left int) {
 	if !u.h.check(name+"-shot", img != nil, "fb0 dumped: %s", rep) {
 		return
 	}
-	plot := image.Rect(19, 50, left, 530)
-	inside, outside := 0, 0
+	u.h.check(name+"-plane", ok, "the plane is to show in %v: %v; it does in %.3f of it, and in %d pixels beside it", plot, plane, share, outside)
+}
+
+// throughPlane is the share of plot in which img lets the plane through, and
+// how many pixels do so beside it.
+// TRLC-LINKS: REQ-HD-014, REQ-HD-018
+func throughPlane(img *image.NRGBA, plot image.Rectangle) (share float64, outside int) {
+	inside := 0
 	for y := range 600 {
 		for x := range 1024 {
 			switch {
@@ -185,9 +207,7 @@ func (u *uiRig) look(name string, plane bool, left int) {
 			}
 		}
 	}
-	share := float64(inside) / float64(plot.Dx()*plot.Dy())
-	u.h.check(name+"-plane", outside == 0 && (plane && share > .9 || !plane && inside == 0),
-		"the plane is to show in %v: %v; it does in %.3f of it, and in %d pixels beside it", plot, plane, share, outside)
+	return float64(inside) / float64(plot.Dx()*plot.Dy()), outside
 }
 
 // checkTouchGUI checks the writes to the plane's registers of one run.
