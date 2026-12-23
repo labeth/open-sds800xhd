@@ -877,3 +877,21 @@ func FuzzTouch(f *testing.F) {
 		}
 	})
 }
+
+// TRLC-LINKS: REQ-HD-019, REQ-HD-020
+func TestSlotsOf(t *testing.T) {
+	k := newKernel(64)
+	k.put(k.land(0, 10, 20)...)
+	k.put(k.land(2, 30, 40)...)
+	k.put(k.lift(0)...)
+	s, cur, ok := slotsOf(k)
+	if !ok || len(s) != maxSlots || s[0].ID >= 0 || s[2].ID < 0 || s[2].X != 30 || s[2].Y != 40 || s[3].ID >= 0 {
+		t.Fatalf("%v, %+v", ok, s[:4])
+	}
+	if cur != 0 || k.Ready() {
+		t.Errorf("the next events are for slot %d, events wait: %v", cur, k.Ready())
+	}
+	if _, _, ok := slotsOf(chanDev{}); ok {
+		t.Error("a device without slots answers")
+	}
+}

@@ -264,6 +264,30 @@ func (r *touchReader) axis(code int32, dst []int32) bool {
 	return true
 }
 
+// Slot is what the driver has in one slot: the finger's tracking id,
+// negative without one, and its place.
+type Slot struct{ ID, X, Y int }
+
+// ReadSlots reads the state of the slots of the touch screen open as fd, as
+// the reader does after lost events, and which slot the next events are for.
+// What waited to be read from fd is gone. The unit check uses it.
+// TRLC-LINKS: REQ-HD-019, REQ-HD-020
+func ReadSlots(fd int) (slot []Slot, cur int, ok bool) { return slotsOf(node(fd)) }
+
+// slotsOf is ReadSlots on any device.
+// TRLC-LINKS: REQ-HD-019, REQ-HD-020
+func slotsOf(dev evdev) (slot []Slot, cur int, ok bool) {
+	r, s := &touchReader{dev: dev}, newTouchState()
+	if !r.readSlots(s) {
+		return nil, 0, false
+	}
+	for i := range s.slot {
+		c := &s.slot[i]
+		slot = append(slot, Slot{ID: int(c.id), X: int(c.x), Y: int(c.y)})
+	}
+	return slot, s.cur, true
+}
+
 // pump gives the contacts to today's input stream, which has one event for
 // each: Down is a landing, with hal.TouchMove a move. It waits until each is
 // taken, so that no finger's end is lost, and ends the contacts of a reset

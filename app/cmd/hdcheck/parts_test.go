@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -17,6 +18,7 @@ import (
 	"github.com/labeth/open-dso-core/hal"
 	"github.com/labeth/open-dso-core/render"
 	"github.com/labeth/open-sds800xhd/app/hdguard"
+	"github.com/labeth/open-sds800xhd/app/internal/panel"
 )
 
 func ev(typ, code uint16, v int32) []byte {
@@ -47,18 +49,110 @@ func TestTouchDecoder(t *testing.T) {
 	if len(r.Contacts) != 2 || r.Contacts[1] != (contact{1, 8, 300, 400}) || r.Protocol != protoB || r.T.UnixMilli() != 100250 {
 		t.Errorf("slots: %+v", r)
 	}
-	r = feedAll(d, ev(evAbs, absMTSlot, 0), ev(evAbs, absMTID, -1), ev(evSyn, synDrop, 0), ev(evSyn, synReport, 0))
-	if len(r.Contacts) != 1 || r.Contacts[0].ID != 8 || !r.Dropped {
+	r = feedAll(d, ev(evAbs, absMTSlot, 0), ev(evAbs, absMTID, -1), ev(evSyn, synReport, 0))
+	if len(r.Contacts) != 1 || r.Contacts[0].ID != 8 || r.Dropped {
 		t.Errorf("lifted: %+v", r)
+	}
+	r = feedAll(d, ev(evAbs, absMTSlot, 70), ev(evAbs, absMTID, 9), ev(evAbs, absMTX, 1), ev(evSyn, synReport, 0))
+	if len(r.Contacts) != 1 || r.Contacts[0] != (contact{1, 8, 300, 400}) {
+		t.Errorf("a slot that cannot be: %+v", r)
 	}
 	r = feedAll(newTouchDecoder(), ev(evAbs, absMTX, 10), ev(evAbs, absMTY, 20), ev(evSyn, synMT, 0),
 		ev(evAbs, absMTX, 30), ev(evAbs, absMTY, 40), ev(evSyn, synMT, 0), ev(evSyn, synReport, 0))
 	if len(r.Contacts) != 2 || r.Contacts[1].X != 30 || r.Protocol != protoA {
 		t.Errorf("lists: %+v", r)
 	}
+	r = feedAll(newTouchDecoder(), ev(evSyn, synMT, 0), ev(evAbs, absMTX, 10), ev(evAbs, absMTY, 20), ev(evAbs, absMTID, 5), ev(evSyn, synMT, 0),
+		ev(evSyn, synReport, 0))
+	if len(r.Contacts) != 1 || r.Contacts[0].ID != 5 || r.Protocol != protoA {
+		t.Errorf("a list with ids: %+v", r)
+	}
 	r = feedAll(newTouchDecoder(), ev(evKey, btnTouch, 1), ev(evAbs, absX, 5), ev(evAbs, absY, 6), ev(evSyn, synReport, 0))
 	if len(r.Contacts) != 1 || r.Contacts[0].Y != 6 || r.Protocol != protoS {
 		t.Errorf("single: %+v", r)
+	}
+}
+
+// After lost events nothing counts until the report's end, and the driver
+// says what is down.
+// TRLC-LINKS: REQ-HD-020, REQ-HD-019
+func TestTouchDecoderLosesEvents(t *testing.T) {
+	down := [][]byte{
+		ev(evAbs, absMTSlot, 0), ev(evAbs, absMTID, 7), ev(evAbs, absMTX, 100), ev(evAbs, absMTY, 200),
+		ev(evAbs, absMTSlot, 1), ev(evAbs, absMTID, 8), ev(evAbs, absMTX, 300), ev(evAbs, absMTY, 400), ev(evSyn, synReport, 0),
+	}
+	d := newTouchDecoder()
+	feedAll(d, down...)
+	d.again = func() ([]panel.Slot, int, bool) {
+		return []panel.Slot{{ID: -1}, {ID: 8, X: 310, Y: 410}, {ID: 9, X: 5, Y: 6}}, 2, true
+	}
+	r := feedAll(d, ev(evSyn, synDrop, 0), ev(evAbs, absMTX, 999), ev(evSyn, synReport, 0))
+	if !r.Dropped || r.Unread || !slices.Equal(r.Contacts, []contact{{1, 8, 310, 410}, {2, 9, 5, 6}}) {
+		t.Errorf("read again: %+v", r)
+	}
+	r = feedAll(d, ev(evAbs, absMTID, -1), ev(evSyn, synReport, 0))
+	if r.Dropped || !slices.Equal(r.Contacts, []contact{{1, 8, 310, 410}}) {
+		t.Errorf("the next events are not for the driver's slot: %+v", r)
+	}
+	d = newTouchDecoder()
+	feedAll(d, down...)
+	if r = feedAll(d, ev(evSyn, synDrop, 0), ev(evSyn, synReport, 0)); !r.Dropped || !r.Unread || len(r.Contacts) != 0 {
+		t.Errorf("not read again: %+v", r)
+	}
+}
+
+// A held pad passes its reports on later, and none before.
+// TRLC-LINKS: REQ-HD-020
+func TestTouchPadHolds(t *testing.T) {
+	rd, wr, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &touchPad{ch: make(chan touchReport, 8)}
+	const hold = 300 * time.Millisecond
+	start := time.Now()
+	p.Hold(hold)
+	done := make(chan struct{})
+	go func() { defer close(done); p.read(int(rd.Fd()), func(string, ...any) {}) }()
+	for _, b := range [][]byte{ev(evAbs, absMTSlot, 0), ev(evAbs, absMTID, 7), ev(evSyn, synReport, 0)} {
+		if _, err := wr.Write(b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r := <-p.ch
+	if took := time.Since(start); took < hold || len(r.Contacts) != 1 {
+		t.Errorf("after %v: %+v", took, r)
+	}
+	if err := wr.Close(); err != nil {
+		t.Fatal(err)
+	}
+	<-done
+	if _, open := <-p.ch; open {
+		t.Error("the channel stays open")
+	}
+	_ = rd.Close()
+}
+
+// TRLC-LINKS: REQ-HD-020
+func TestRenamed(t *testing.T) {
+	a, b, c := contact{0, 1, 100, 100}, contact{1, 2, 300, 100}, contact{2, 3, 500, 100}
+	at := func(c contact, slot, id int) contact { c.Slot, c.ID = slot, id; return c }
+	for name, x := range map[string]struct {
+		before, after []contact
+		want          int
+	}{
+		"nothing":            {[]contact{a, b, c}, []contact{a, b, c}, 0},
+		"the first lifts":    {[]contact{a, b, c}, []contact{b, c}, 0},
+		"all move down":      {[]contact{a, b, c}, []contact{at(b, 0, 1), at(c, 1, 2)}, 2},
+		"a new number":       {[]contact{a, b}, []contact{a, at(b, 1, 9)}, 1},
+		"another slot":       {[]contact{a, b}, []contact{a, at(b, 0, 2)}, 1},
+		"one lands far away": {[]contact{a}, []contact{a, b}, 0},
+		"one lands close by": {[]contact{a}, []contact{a, {1, 2, 120, 100}}, 0},
+		"a quick finger":     {[]contact{a}, []contact{{0, 1, 250, 100}}, 0},
+	} {
+		if n := renamed(x.before, x.after); n != x.want {
+			t.Errorf("%s: %d, want %d", name, n, x.want)
+		}
 	}
 }
 
@@ -122,6 +216,13 @@ func TestPagesFit(t *testing.T) {
 	r := newRunner(t.Context(), f, newReport("test"), fast, false, func() {}, nil)
 	r.pace.answer, r.answer = time.Second, time.Second
 	r.hasSig, r.set, r.sig = true, setup{Channels: []int{0}, VoltsDiv: 1, OffsetV: -1.5, TdivS: signalTdiv}, square{high: 60, low: 420}
+	t.Run("touch", func(t *testing.T) { // the pages between the exercises
+		opened, done := watchPages(r), make(chan struct{})
+		go func() { defer close(done); r.checkTouch(&result{ID: "U4"}) }()
+		f.useTouch(t, touchCase{most: 10, jitter: 1}, opened)
+		<-done
+		r.opened = func() {}
+	})
 	t.Run("last button", func(t *testing.T) { f.owner(t, lastButton); r.checkText(&result{ID: "U5"}) })
 	t.Run("first button", func(t *testing.T) { f.owner(t, firstButton); r.run(nil) })
 	if f.shows < 20 {

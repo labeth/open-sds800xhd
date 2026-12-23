@@ -52,6 +52,8 @@ type bench interface {
 	Events() <-chan hal.InputEvent
 	// Touch is every report of the touch panel.
 	Touch() (<-chan touchReport, error)
+	// HoldTouch leaves the panel's events unread for d.
+	HoldTouch(d time.Duration)
 	// Registers makes the program's own register writes.
 	Registers() *registers
 }
@@ -64,7 +66,7 @@ type scopeBench struct {
 	b     hal.Board
 	log   func(string, ...any)
 	regs  *registers
-	touch <-chan touchReport
+	touch *touchPad
 	terr  error
 	id    hal.Identity
 	on    []int
@@ -137,7 +139,20 @@ func (s *scopeBench) Capture(dst *image.RGBA) error { return s.b.Display().Captu
 func (s *scopeBench) Events() <-chan hal.InputEvent { return s.b.Input().Events() }
 
 // TRLC-LINKS: REQ-HD-020
-func (s *scopeBench) Touch() (<-chan touchReport, error) { return s.touch, s.terr }
+func (s *scopeBench) Touch() (<-chan touchReport, error) {
+	if s.terr != nil {
+		return nil, s.terr
+	}
+	return s.touch.ch, nil
+}
+
+// HoldTouch implements bench.
+// TRLC-LINKS: REQ-HD-020
+func (s *scopeBench) HoldTouch(d time.Duration) {
+	if s.touch != nil {
+		s.touch.Hold(d)
+	}
+}
 
 // TRLC-LINKS: REQ-HD-020
 func (s *scopeBench) Registers() *registers { return s.regs }

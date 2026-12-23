@@ -7,6 +7,7 @@ import (
 	"image"
 	"math"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/labeth/open-dso-core/hal"
@@ -65,7 +66,7 @@ const (
 // each contact keep its number?
 // TRLC-LINKS: REQ-HD-020
 func (r *runner) checkTouch(res *result) {
-	hands, ok := r.exercise(res, "U4, 1 of 4: all fingers",
+	hands, ok := r.exercise(res, "U4, 1 of 6: all fingers",
 		"Put all ten fingers on the glass, one after the other,", "and keep them there. Each should show its own number.")
 	if !ok {
 		res.Finding = "No touch was measured."
@@ -75,18 +76,28 @@ func (r *runner) checkTouch(res *result) {
 	res.num("contacts at once", float64(all.Most), "")
 	res.note("event protocol %c; contacts at once lasted %d reports; %d queue overflows", all.Protocol, all.MostIn, all.Dropped)
 
-	good := all.Most >= needContacts
-	if move, ok := r.exercise(res, "U4, 2 of 4: one moving finger", "Draw quick circles with one finger, without lifting it."); ok {
+	done := 1
+	var misses []string // the limits missed
+	limit := func(ok bool, what string) {
+		if !ok {
+			misses = append(misses, what)
+		}
+	}
+	limit(all.Most >= needContacts, fmt.Sprintf("at least %d contacts at once", needContacts))
+	r.lifted(res, "all fingers", all, limit)
+	if move, ok := r.exercise(res, "U4, 2 of 6: one moving finger", "Draw quick circles with one finger, without lifting it."); ok {
+		done++
 		s := touchStatsOf(move)
 		if s.PeriodMs > 0 {
 			hz := 1000 / s.PeriodMs
 			res.num("reports per second, one finger", hz, "Hz")
 			res.num("longest time between reports (99 %)", s.WorstMs, "ms")
-			good = good && hz >= needRateHz
+			limit(hz >= needRateHz, fmt.Sprintf("%d reports a second", needRateHz))
 		}
 		res.num("times the finger was lost in one stroke", float64(len(tracksOf(move))-1), "")
 	}
-	if rest, ok := r.exercise(res, "U4, 3 of 4: one resting finger", "Lay one finger on the glass and keep it still."); ok {
+	if rest, ok := r.exercise(res, "U4, 3 of 6: one resting finger", "Lay one finger on the glass and keep it still."); ok {
+		done++
 		longest := &touchTrack{}
 		for _, t := range tracksOf(rest) {
 			if t.Dur >= longest.Dur {
@@ -97,28 +108,158 @@ func (r *runner) checkTouch(res *result) {
 		res.num("resting finger: farthest from its middle", worst, "px")
 		res.num("resting finger: spread (rms)", rms, "px")
 		res.num("resting finger: travel from the landing", longest.Travel, "px")
-		good = good && worst <= needJitterPx && longest.Travel < dragPx
+		limit(worst <= needJitterPx && longest.Travel < dragPx, fmt.Sprintf("a rest within %.1f px", needJitterPx))
 	}
-	if two, ok := r.exercise(res, "U4, 4 of 4: two crossing fingers", "Slide two fingers past each other, closely, several times,", "without lifting them. Watch that each keeps its number."); ok {
+	if two, ok := r.exercise(res, "U4, 4 of 6: two crossing fingers", "Slide two fingers past each other, closely, several times,", "without lifting them. Watch that each keeps its number."); ok {
+		done++
 		s := touchStatsOf(two)
 		if s.PeriodMs > 0 {
 			res.num("reports per second, two fingers", 1000/s.PeriodMs, "Hz")
 		}
 		res.num("two fingers: numbers exchanged", float64(s.Swaps), "")
 		res.num("two fingers: contacts seen in all (2 = none lost)", float64(len(tracksOf(two))), "")
-		good = good && s.Swaps == 0
+		limit(s.Swaps == 0, "numbers kept when fingers cross")
 	}
 	kept := r.eye(res, "Each finger kept its number when they crossed?",
 		page{Title: "U4: the numbers", Lines: []string{"Did each finger keep its number while the two crossed?"}}, nil)
+	limit(kept == nil || *kept, "numbers kept when fingers cross, as seen")
+	if r.checkLift(res, limit) {
+		done++
+	}
+	if r.checkLost(res, limit) {
+		done++
+	}
 	switch {
-	case !good || kept != nil && !*kept:
-		res.set(failed, "The panel misses a limit of the design's rules: at least %d contacts, %d reports a second, a rest within %.1f px, numbers kept.",
-			needContacts, needRateHz, needJitterPx)
-	case len(res.Numbers) < 9: // an exercise is missing
+	case len(misses) > 0:
+		res.set(failed, "The panel misses a limit of the design's rules: %s.", strings.Join(misses, "; "))
+	case done < 6: // an exercise is missing
 		res.set(open, "Only a part of the exercises was done: see the numbers.")
 	default:
-		res.set(passed, "%d contacts at once, each with its own number, quick and steady enough for the design's rules.", all.Most)
+		res.set(passed, "%d contacts at once, each with its own number until it lifts, quick and steady enough for the design's rules.", all.Most)
 	}
+}
+
+// lifted waits until no finger is down after an exercise that ended with s:
+// one that stays is an end that never came.
+// TRLC-LINKS: REQ-HD-020
+func (r *runner) lifted(res *result, name string, s touchStats, limit func(bool, string)) {
+	left := s.Left
+	if left > 0 {
+		left = r.settle(page{Title: "U4: lift all fingers", Lines: []string{"Take every finger off the glass. This page goes on by itself."}}, left)
+	}
+	res.num(name+": contacts that never ended", float64(left), "")
+	limit(left == 0, "an end for every finger")
+}
+
+// settle shows p until the panel reports no contact, and returns how many
+// are left when that takes too long.
+// TRLC-LINKS: REQ-HD-020
+func (r *runner) settle(p page, left int) int {
+	r.show(p)
+	ch, err := r.b.Touch()
+	if err != nil {
+		return left
+	}
+	end := time.NewTimer(2 * r.pace.touch)
+	defer end.Stop()
+	tk := time.NewTicker(tickEvery)
+	defer tk.Stop()
+	r.opened()
+	for left > 0 {
+		select {
+		case <-r.ctx.Done():
+			return left
+		case <-end.C:
+			return left
+		case <-tk.C:
+			r.beat()
+		case rep, ok := <-ch:
+			if !ok {
+				return left
+			}
+			left = len(rep.Contacts)
+		}
+	}
+	return 0
+}
+
+// checkLift is U4's fifth exercise: a finger that lifts first ends, and the
+// others keep their numbers (three fingers and more).
+// TRLC-LINKS: REQ-HD-020
+func (r *runner) checkLift(res *result, limit func(bool, string)) bool {
+	rs, ok := r.exercise(res, "U4, 5 of 6: the first finger lifts first",
+		"Put three fingers down, one after the other, well apart, and keep them there.",
+		"Lift the first one, then put it down again. Then lift the second one.", "The others keep their numbers.")
+	if !ok {
+		return false
+	}
+	s := touchStatsOf(rs)
+	res.num("lifting: contacts at once", float64(s.Most), "")
+	res.num("lifting: numbers changed", float64(s.Renamed), "")
+	limit(s.Renamed == 0, "a number kept until its finger lifts")
+	r.lifted(res, "lifting", s, limit)
+	if s.Protocol == protoA {
+		res.note("The panel sends lists, not slots: the app keeps the numbers by the driver's ids, or else by place.")
+	}
+	if s.Most < 3 || !someLift(rs) {
+		res.note("Lifting: three fingers were not down at once, or none lifted before the others: not answered.")
+		return false
+	}
+	return true
+}
+
+// someLift reports whether a finger lifted out of three or more while
+// others stayed.
+// TRLC-LINKS: REQ-HD-020
+func someLift(rs []touchReport) bool {
+	for i := range rs {
+		if i > 0 && len(rs[i-1].Contacts) >= 3 && len(rs[i].Contacts) > 0 && len(rs[i].Contacts) < len(rs[i-1].Contacts) {
+			return true
+		}
+	}
+	return false
+}
+
+// checkLost is U4's sixth exercise: the program leaves the panel's events
+// unread until the kernel's queue overflows (SYN_DROPPED), and then has to
+// know again which fingers are down, as the app has to after a stall.
+// TRLC-LINKS: REQ-HD-020
+func (r *runner) checkLost(res *result, limit func(bool, string)) bool {
+	p := page{Title: "U4, 6 of 6: lost reports", Lines: []string{
+		"Put three fingers down and move them in small circles all the time.",
+		fmt.Sprintf("After %.0f seconds the program stops listening, on purpose: the marks stand still.", (r.pace.touch / 2).Seconds()),
+		"In that time lift ONE finger and go on with the others.",
+		"Then the marks come back.", "", "Run/Stop goes on.",
+	}}
+	held := false
+	var first time.Time // the fingers get a while to land
+	rs, err := r.listen(p, 3*r.pace.touch/2, false, func(n []touchReport) {
+		r.drawContacts(p, n)
+		if first.IsZero() {
+			first = time.Now()
+		}
+		if !held && time.Since(first) >= r.pace.touch/2 && len(n[len(n)-1].Contacts) > 0 {
+			held = true
+			r.b.HoldTouch(r.pace.touch / 2)
+		}
+	})
+	if err != nil || len(rs) == 0 {
+		res.note("Lost reports: no touch arrived.")
+		return false
+	}
+	s := touchStatsOf(rs)
+	res.num("lost reports: queue overflows", float64(s.Dropped), "")
+	r.lifted(res, "lost reports", s, limit)
+	if s.Dropped == 0 {
+		res.note("Lost reports: the kernel's queue did not overflow (did the fingers move?): not answered.")
+		return false
+	}
+	res.num("lost reports: state not read again", float64(s.Unread), "")
+	limit(s.Unread == 0, "the state of the slots read again after lost reports")
+	right := r.eye(res, "After the pause, did the marks show just the fingers that were on the glass?",
+		page{Title: "U4: after the pause", Lines: []string{"When the marks came back: was there one for each finger on the glass,", "and none for the finger that you had lifted?"}}, nil)
+	limit(right == nil || *right, "the right fingers after lost reports")
+	return right != nil
 }
 
 // checkDrag is U7: how long from the finger's report to the picture that

@@ -49,6 +49,7 @@ type fakeScope struct {
 	events chan hal.InputEvent
 	touch  chan touchReport
 	noPad  bool
+	held   chan time.Duration // what HoldTouch was asked for
 
 	x, y      int // where the plane really is
 	narrow    int
@@ -71,7 +72,7 @@ func newFake() *fakeScope {
 	bus, acq := mmiotest.New(), mmiotest.New()
 	f := &fakeScope{
 		bus: bus, acq: acq, regs: newRegisters(mmio.NewPlane("acq", acq), mmio.NewPlane("map", bus)), x: 19, y: 50,
-		events: make(chan hal.InputEvent, 256), touch: make(chan touchReport, 4096), page: make([]byte, 1024*600*4),
+		events: make(chan hal.InputEvent, 256), touch: make(chan touchReport, 4096), held: make(chan time.Duration, 8), page: make([]byte, 1024*600*4),
 	}
 	f.set.VoltsDiv = 1
 	return f
@@ -232,6 +233,8 @@ func (f *fakeScope) Touch() (<-chan touchReport, error) {
 	}
 	return f.touch, nil
 }
+
+func (f *fakeScope) HoldTouch(d time.Duration) { f.held <- d }
 
 // fast is a pace for the tests.
 var fast = pace{answer: 5 * time.Second, touch: 400 * time.Millisecond, scene: time.Millisecond, least: 2, scenes: 2, rest: 500 * time.Millisecond, flick: tickEvery}

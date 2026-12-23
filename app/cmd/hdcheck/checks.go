@@ -67,7 +67,7 @@ var checks = []check{
 	{"Z", "Zoom split of the plane", true, (*runner).checkZoom},
 	{tracesID, "Four software traces", true, (*runner).checkSoftware},
 	{readoutID, "Reading long records", true, (*runner).checkReadout},
-	{"U4", "Touch panel: contacts, rate, jitter", false, (*runner).checkTouch},
+	{"U4", "Touch panel: contacts, rate, jitter, ends", false, (*runner).checkTouch},
 	{"U7", "From finger to picture", false, (*runner).checkDrag},
 	{"U5", "Text sizes and the size of a pixel", false, (*runner).checkText},
 	{"U9", "Second tap and hold are found", false, (*runner).checkHints},
