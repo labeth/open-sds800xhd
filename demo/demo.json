@@ -13,12 +13,19 @@
   "record_screens": 4,
   "record_depth": 262144,
   "signals": {
-    "C1": "square,1e3,3,1.5,rise=1e-7",
-    "C2": "sine,2.5e3,2,0,noise=0.02",
-    "C3": "uart,115200,3.3,1.65,data=48656c6c6f",
-    "C4": "triangle,2e3,1,0"
+    "C1": "square,2e3,3.3,1.65,rise=1e-7",
+    "C2": "sine,4e3,2,0,noise=0.02",
+    "C3": "uart,115200,3.3,1.65,data=486921,idle=2.2222222e-4",
+    "C4": "triangle,2e3,2,0"
   },
-  "start": {"tdiv": 200e-6, "volts_div": 1, "channels_on": [1, 2], "trig_level": 1.5},
+  "start": {
+    "tdiv": 200e-6, "volts_div": 1, "channels_on": [1, 2, 3], "trig_level": 1.65,
+    "settings": [
+      {"row": "ch3.vdiv", "value": 2},
+      {"row": "ch1.offset", "value": 0.3}, {"row": "ch2.offset", "value": -0.8}, {"row": "ch3.offset", "value": -7.2},
+      {"row": "bus.protocol", "value": 2}, {"row": "bus.source", "value": 2}
+    ]
+  },
   "panel": {
     "columns": 7,
     "items": [

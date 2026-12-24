@@ -1648,3 +1648,18 @@ When the record is too short to tell the tones apart, the plot names the time/di
 - Default setup sets the trigger's level to 0 V, as every scope's does. On a signal from 0 V up the scope then says "No trigger"; Level 50 % or Auto setup finds it.
 - Dark room for colour-blind eyes: seven colours that three kinds of colour-blind sight can tell apart do not fit into so little light. The trigger stays violet (no warm colour comes nearer than 9 to the floor of 15), and CH3 and CH4 have contrasts of 2.6 to 2.8 instead of 3.
 - In the table of measurements a deviation has its own prefix: in the row's it would mostly read 0.
+
+### K8. Open until a unit exists
+
+The interface is a showcase until it has run on a scope. What made it say something wrong, or lose somebody's work, is repaired. These things are left, and nobody works on them now:
+
+- X-Y, spectrogram, Bode and sound are not drawn on the screen. Their buttons are grey with the reason, and the web page has them.
+- The delay stays within five divisions on each side.
+- Nothing on the screen says that the Quick key undoes.
+- A bus speed that is not in the list, and the span of the FFT, cannot be typed. When a low speed is wrong the bus page says "check the lines" and does not name the speed.
+- Some targets are lower or narrower than 48 pixels: Add, "Reset statistics", "Errors only", and the units on the keypad.
+- In Reference and Trigger, a key without a value reads "–".
+- The dock's cells are not composed anew for each workspace, and the frequency gives up a line in the narrow one.
+- The finest shapes of the icons, and the space around the rows of the packet list.
+- The FFT does not choose a longer record on its first view; it says which time/div would do.
+- Tuning by hand and eye: how firm a hold must be, how far a finger may slip, and how fast a pinch zooms are values from the simulator.

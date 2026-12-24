@@ -1,8 +1,11 @@
 package app
 
 import (
+	"fmt"
+	"math"
 	"os"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/labeth/open-dso-core/hal"
@@ -90,4 +93,30 @@ func demoInputs(t *testing.T) hal.InputSpec {
 		t.Fatal(err)
 	}
 	return p.Inputs
+}
+
+// What a visitor of the browser demo sees first: three signals with their
+// places on the screen and a bus decoded, one tap away. Every setting the
+// demo file asks for is taken.
+func TestDemoFirstView(t *testing.T) {
+	profile, demo := demoFiles(t)
+	d, err := simdemo.ParseDemo(demo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Start.Settings) == 0 {
+		t.Fatal("the demo file makes no settings")
+	}
+	_, env := demotest.Start(t, profile, d, simdemo.Options{Logf: t.Logf})
+	got := map[string]any{}
+	for _, tab := range env.UI.Sheets().Tabs {
+		for _, r := range tab.Rows {
+			got[r.ID] = r.Value
+		}
+	}
+	for _, s := range d.Start.Settings {
+		if v, err := strconv.ParseFloat(fmt.Sprint(got[s.Row]), 64); err != nil || math.Abs(v-s.Value) > 0.01 {
+			t.Errorf("%s is %v, the demo file asks for %v", s.Row, got[s.Row], s.Value)
+		}
+	}
 }
