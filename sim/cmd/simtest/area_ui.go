@@ -249,7 +249,13 @@ func uiHost(ctx context.Context, dir string) {
 	h.check("start", st.Workspace == "SCOPE", "the UI starts in %s", st.Workspace)
 
 	// fb0: the UI drawn around the waveform plane, the plane transparent
-	img, rep := u.shot("ui-scope.png")
+	// (its first picture is painted over several frames after the UI answers)
+	var img *image.NRGBA
+	var rep string
+	u.until(func() bool {
+		img, rep = u.shot("ui-scope.png")
+		return img != nil && img.NRGBAAt(1015, 5).A == 0xFF
+	})
 	if h.check("fb0", img != nil && img.Rect.Dx() == 1024 && img.Rect.Dy() == 600, "fb0 dumped: %s", rep) {
 		inside, outside := img.NRGBAAt(500, 300).A, img.NRGBAAt(1015, 5).A
 		h.check("fb0-plane", inside == 0 && outside == 0xFF, "the plane's centre alpha %d, the UI's corner alpha %d", inside, outside)
@@ -301,7 +307,10 @@ func uiHost(ctx context.Context, dir string) {
 // UI and the web set.
 func uiChannelsPastTwo(u *uiRig) {
 	h := u.h
-	_, _ = scpiQuery(u.ctx, "C3:TRA OFF") // the key switches it on (a run may start with it on, as the last one left it)
+	// The key switches it on (a run may start with it on, as the last one left
+	// it); a setting is answered before it is made, so the key waits for it.
+	_, _ = scpiQuery(u.ctx, "C3:TRA OFF")
+	u.scpiUntil("C3:TRA?", func(r string) bool { return strings.Contains(r, "OFF") })
 	u.ctl(keyCh3)
 	h.check("ch3-key", u.until(func() bool { on, _ := u.sheetRow("ch3.on"); return on.Text == "On" }), "C3 switched on by its key")
 	c0, _ := scpiQuery(u.ctx, "C3:VDIV?")
