@@ -92,7 +92,7 @@ func (p *plannerFacet) Plan(r hal.Request) (hal.Plan, error) {
 	pl := hal.Plan{
 		Request: r, Mode: r.Mode,
 		Content: sample.ContentSetOf(sample.RawFullRate, sample.RawDecimated),
-		SampleS: 1 / (h.R * 1e6), Depth: h.D * h.Delta, AcqDecim: 1, ETSFactor: 1, Segments: max(1, r.Segments),
+		SampleS: 1 / (h.R * 1e6), Depth: h.D * h.Delta, AcqDecim: 1, Segments: max(1, r.Segments),
 		WinSamples: int(h.S),
 	}
 	if top := maxRate[h.Route]; c.Roll {
