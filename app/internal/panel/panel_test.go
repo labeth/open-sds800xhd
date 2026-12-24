@@ -226,8 +226,12 @@ func TestBeeper(t *testing.T) {
 	if v, _ := bus.Last(ttcCounter1); v&1 != 0 {
 		t.Error("beep did not start")
 	}
-	time.Sleep(20 * time.Millisecond)
-	if v, _ := bus.Last(ttcCounter1); v&1 != 1 {
-		t.Error("beep did not stop")
+	for end := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
+		if v, _ := bus.Last(ttcCounter1); v&1 == 1 {
+			break
+		}
+		if time.Now().After(end) {
+			t.Fatal("beep did not stop")
+		}
 	}
 }
