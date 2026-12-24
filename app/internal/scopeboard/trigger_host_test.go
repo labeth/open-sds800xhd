@@ -37,6 +37,12 @@ func TestTriggerGoldensFromTheHost(t *testing.T) {
 			if a := web.Set(context.Background(), webserver.Control{Name: c.Control, Text: c.Text, Value: c.Value, Ch: -1}); !a.OK {
 				t.Fatalf("%s: web %s: %s", name, c.Control, a.Err)
 			}
+			// The owner may commit between two controls: each must leave a
+			// trigger the board takes, or its refusal ends up in the next
+			// setup's error queue.
+			if _, err := b.triggerSettings(m.State().TriggerSpec()); err != nil {
+				t.Errorf("%s: after web %s the board refuses: %v", name, c.Control, err)
+			}
 		}
 	}
 	for _, h := range trigcases.Hosts() {

@@ -74,9 +74,11 @@ var hostSetups = map[string]HostSetup{
 		{Control: "trig.gate_level", Value: -0.5},
 		{Control: "trig.gate_form", Text: "edge_delay"},
 		{Control: "trig.gate_high", Value: 0},
-		{Control: "trig.limit", Text: "inside"},
-		{Control: "trig.lower", Value: 10e-9},
+		// the default times are both 2 ns: the upper one first, so that the
+		// board takes the trigger after every control
 		{Control: "trig.upper", Value: 1e-6},
+		{Control: "trig.lower", Value: 10e-9},
+		{Control: "trig.limit", Text: "inside"},
 	}},
 	"qualified-state-delay": {SCPI: []string{":TRIG:QUAL:ES C1;ESL RIS;ELEV 0;QS C2;QLEV 0;TYPE STATE_DLY,LOW;LIM GREAT;TLOW 50E-9"}},
 	"qualified-edge":        {SCPI: []string{":TRIG:QUAL:TYPE EDGE,RIS"}},

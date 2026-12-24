@@ -384,17 +384,17 @@
     "value": 0
    },
    {
-    "control": "trig.limit",
-    "text": "inside",
-    "value": 0
+    "control": "trig.upper",
+    "value": 0.000001
    },
    {
     "control": "trig.lower",
     "value": 1e-8
    },
    {
-    "control": "trig.upper",
-    "value": 0.000001
+    "control": "trig.limit",
+    "text": "inside",
+    "value": 0
    }
   ],
   "want": {
