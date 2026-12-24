@@ -110,7 +110,12 @@ func displayScreen(u *uiRig) {
 	h := u.h
 	_, _ = scpiQuery(u.ctx, ":TRIG:STOP")
 	h.check("stopped", u.until(func() bool { return !running(u.status()) }), "STOP: running %v", u.status()["running"])
-	time.Sleep(2 * time.Second) // the stopped picture drawn
+	// the UI draws the held record itself once it has read it: the plot is
+	// opaque from then on, where the live plane showed through
+	h.check("held-picture", u.until(func() bool {
+		fb, _ := u.shot("display-screen-held.png")
+		return fb != nil && fb.NRGBAAt(500, 200).A == 0xFF
+	}), "the stopped record is drawn by the UI")
 	shot, err := u.screenPNG(filepath.Join(u.dir, "shots", "display-screen.png"))
 	if !h.check("screen-png", err == nil && shot.Rect.Dx() == 1024 && shot.Rect.Dy() == 600, "/api/screen.png: %v %v", shotSize(shot), err) {
 		return
