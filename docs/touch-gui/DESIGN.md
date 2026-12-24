@@ -1590,7 +1590,7 @@ Stopped fills the run cell in the foreground's colour, Waiting in the trigger's 
 - V/div on a knob, a pinch or a key keeps the zero where it stands on the screen; the position in volts follows.
 - Another type of trigger keeps the level, wherever the new type has one.
 - Default setup switches on channel 1 alone.
-- Default setup puts the trigger's level at the middle of CH1's signal: at 0 V first, so that a picture comes at once, then at the middle of the first of four captures that shows a signal; without one it stays at 0 V. The level belongs to the step: Undo takes it back with the rest, Redo gives the middle.
+- Default setup puts the trigger's level at the middle of CH1's signal: at 0 V first, so that a picture comes at once, then at the middle that the captures of the settled inputs agree on for 150 ms; without a signal in the first second it stays at 0 V. The level belongs to the step: Undo takes it back with the rest, Redo gives the middle.
 - Statistics of a measurement go on when another is added or removed. When one of the captures counted was clipped or had too few samples on the edge, Mean, Minimum, Maximum and Deviation say so instead of a number, until "Reset statistics".
 - The reference's cell names the scale it is drawn at, which is the channel's; another one that it was stored at is in the title ("Stored at 1.00 V"). A channel that was off is not stored.
 - Switching a channel off stops what else reads it (bus decode, maths, FFT source), so that the other one has the full rate; the notice names it. Only a bus trigger that needs the line keeps it sampled.
