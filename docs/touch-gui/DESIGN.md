@@ -1645,7 +1645,7 @@ When the record is too short to tell the tones apart, the plot names the time/di
 
 ### K7. Known, and left
 
-- Default setup sets the trigger's level to 0 V, as every scope's does. On a signal from 0 V up the scope then says "No trigger"; Level 50 % or Auto setup finds it.
+- Default setup sets the trigger's level to 0 V for now. On a signal from 0 V up the scope then says "No trigger"; Level 50 % or Auto setup finds it. **[owner]** It shall go to the middle of the signal, on every scope; that comes with the shared code.
 - Dark room for colour-blind eyes: seven colours that three kinds of colour-blind sight can tell apart do not fit into so little light. The trigger stays violet (no warm colour comes nearer than 9 to the floor of 15), and CH3 and CH4 have contrasts of 2.6 to 2.8 instead of 3.
 - In the table of measurements a deviation has its own prefix: in the row's it would mostly read 0.
 
