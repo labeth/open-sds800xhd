@@ -46,9 +46,9 @@ func (r *webRig) json(method, path, body string) map[string]any {
 	return out
 }
 
-// frame is the newest frame after since in wire v2.
+// frame is the newest frame after since.
 func (r *webRig) frame(since uint64) (wire.Frame, error) {
-	return wire.DecodeFrame2(r.do(http.MethodGet, "/api/frame.bin?v=2&waitms=1500&since="+jsonText(since), "").Body.Bytes())
+	return wire.DecodeFrame(r.do(http.MethodGet, "/api/frame.bin?waitms=1500&since="+jsonText(since), "").Body.Bytes())
 }
 
 func jsonText(v any) string { b, _ := json.Marshal(v); return string(b) }
@@ -91,7 +91,7 @@ func swing(tr *wire.FrameTrace) (lo, hi float64) {
 }
 
 // TestWeb serves the shared web API over this board in the simulator: the
-// core's conformance suite, the capabilities from the board's HAL, v2
+// core's conformance suite, the capabilities from the board's HAL,
 // frames that decode to the injected signals (C1 a 2 Vpp square, C2 a
 // 1 Vpp sine), and settings that reach the board through the instrument
 // state, with refusals that say why.
@@ -130,7 +130,7 @@ func TestWeb(t *testing.T) {
 	c = begin(t, "web/frames")
 	r.json(http.MethodPost, "/api/set", `{"control":"on","ch":1,"value":1}`)
 	f, ok := r.settled(func(f wire.Frame) bool { return trace(f, 0) != nil && trace(f, 1) != nil })
-	if c.check(ok, "C1 and C2 in a v2 frame (%d traces)", len(f.Traces)) {
+	if c.check(ok, "C1 and C2 in a frame (%d traces)", len(f.Traces)) {
 		lo1, hi1 := swing(trace(f, 0))
 		lo2, hi2 := swing(trace(f, 1))
 		c.check(near(lo1, -1, 0.1) && near(hi1, 1, 0.1), "C1 %.3f … %.3f V, want the ±1 V square", lo1, hi1)
@@ -141,15 +141,15 @@ func TestWeb(t *testing.T) {
 
 	c = begin(t, "web/settings")
 	set := func(body string) map[string]any { return r.json(http.MethodPost, "/api/set", body) }
-	out := set(`{"control":"vdiv2","value":0.5}`)
-	c.check(out["ok"] == true && out["applied"] == 0.5, "C2 to 0.5 V/div by its v1 name: %v", out)
+	out := set(`{"control":"vdiv","ch":1,"value":0.5}`)
+	c.check(out["ok"] == true && out["applied"] == 0.5, "C2 to 0.5 V/div: %v", out)
 	var off0 float64
 	if t1 := trace(f, 0); t1 != nil {
 		off0 = t1.Scale.OffV
 	}
 	out = set(`{"control":"offset","ch":0,"value":0.5}`)
 	offApplied, _ := out["applied"].(float64)
-	c.check(out["ok"] == true && near(offApplied, 0.5, 0.01), "C1 offset 0.5 V by the v2 body, on the offset grid: %v", out)
+	c.check(out["ok"] == true && near(offApplied, 0.5, 0.01), "C1 offset 0.5 V, on the offset grid: %v", out)
 	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline) && board.FrontEnd().Get(1).VoltsDiv != 0.5; {
 		time.Sleep(50 * time.Millisecond)
 	}
@@ -178,7 +178,7 @@ func TestWeb(t *testing.T) {
 		c.check(out["ok"] == false && out["err"] != "", "%s refused: %v", body, out["err"])
 	}
 	rec := r.do(http.MethodGet, "/api/frame.bin?cols=100", "")
-	c.check(rec.Code == http.StatusOK && strings.HasPrefix(rec.Body.String(), string(wire.FrameMagic2[:])), "a v1 frame request is served in v2: %d", rec.Code)
+	c.check(rec.Code == http.StatusOK && strings.HasPrefix(rec.Body.String(), string(wire.FrameMagic2[:])), "a frame reduced to columns: %d", rec.Code)
 
 	c = begin(t, "web/conformance")
 	c.check(t.Run("conformance", func(t *testing.T) {

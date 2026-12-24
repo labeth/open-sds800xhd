@@ -519,15 +519,15 @@ func (u *uiRig) keepRecord(id string) {
 }
 
 // decodeRecordFile is the file of a run's directory holding a case's
-// record: the v2 frame the app served.
+// record: the frame the app served.
 func decodeRecordFile(id string) string {
 	return "record-" + strings.NewReplacer("/", "_", "=", "-").Replace(id) + ".bin"
 }
 
-// rawFrame fetches the app's record as v2 raw samples, as a sample frame
+// rawFrame fetches the app's record as raw samples, as a sample frame
 // and the bytes served.
 func (u *uiRig) rawFrame() (*sample.Frame, []byte, error) {
-	req, err := http.NewRequestWithContext(u.ctx, http.MethodGet, webBase+"/api/frame.bin?v=2&raw=1&waitms=2000", nil)
+	req, err := http.NewRequestWithContext(u.ctx, http.MethodGet, webBase+"/api/frame.bin?raw=1&waitms=2000", nil)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -540,7 +540,7 @@ func (u *uiRig) rawFrame() (*sample.Frame, []byte, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	wf, err := wire.DecodeFrame2(b)
+	wf, err := wire.DecodeFrame(b)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -548,7 +548,7 @@ func (u *uiRig) rawFrame() (*sample.Frame, []byte, error) {
 	return f, b, err
 }
 
-// sampleFrame turns a v2 frame's raw traces into a sample frame indexed by
+// sampleFrame turns a frame's raw traces into a sample frame indexed by
 // channel.
 func sampleFrame(wf wire.Frame) (*sample.Frame, error) {
 	h := wf.Header

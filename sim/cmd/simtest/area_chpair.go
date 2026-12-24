@@ -77,7 +77,7 @@ func chpairHost(ctx context.Context, dir string) {
 		lo, hi := swingOf(&t)
 		desc = append(desc, fmt.Sprintf("C%d %d values %.3f…%.3f V", t.Ch+1, t.Codes.Len(), lo, hi))
 	}
-	if h.check("web-c2", ok, "a v2 frame without C1: %s", strings.Join(desc, "; ")) {
+	if h.check("web-c2", ok, "a frame without C1: %s", strings.Join(desc, "; ")) {
 		lo, hi := swingOf(traceOf(fr, 1))
 		h.check("web-c2-volts", lo < -0.4 && lo > -0.6 && hi > 0.4 && hi < 0.6, "C2 decodes to %.3f … %.3f V (the ±0.5 V sine)", lo, hi)
 	}
