@@ -370,10 +370,7 @@ func runBusCase(u *uiRig, c busCase) busOutcome {
 	// the decode the app runs: the UI model's decoder settings, the BUS
 	// sheet's rows and those it keeps unshown (1-Wire's overdrive rate)
 	if d := u.panel().Display; d.DecProto == p.Proto {
-		p = framecalc.Params(d.DecProto, d.DecBaud, d.DecChA, d.DecChB, d.DecCPOL, d.DecCPHA, d.DecLSB, 0, d.DecDelayNs, d.DecParity)
-		if p.Proto == framecalc.ProtoUART {
-			p.Parity, p.Inverted = d.DecParity, d.DecInverted
-		}
+		p = framecalc.Params(d.DecProto, d.DecBaud, d.DecChA, d.DecChB, d.DecCPOL, d.DecCPHA, d.DecLSB, 0, d.DecDelayNs, d.DecParity, d.DecInverted)
 	}
 	switch {
 	case p.Proto == framecalc.ProtoOff || p.Proto == framecalc.ProtoAuto:
