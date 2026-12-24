@@ -64,8 +64,8 @@ y 530  | ch 1 | ch 2 | ch 3 | ch 4 | extra cell, if any | Tools                 
 
 **Head, left to right**
 
-- **Tabs**, 64 px each. A small arrow in the active tab means that its drawer is closed; tapping the tab brings it back. Closing a channel's drawer returns to the workspace's own drawer.
-- **Run cell.** Mark and word: Running, Stopped, Waiting, Busy. The mark is neutral in colour.
+- **Tabs**, as wide as their word needs, "Measure" the widest. A small arrow in the active tab means that its drawer is closed; tapping the tab brings it back. Closing a channel's drawer returns to the workspace's own drawer.
+- **Run cell.** Mark and word: Running, Stopped, Waiting, Busy. The words are neutral in colour; Stopped and Waiting fill the cell (section 24, J2).
 - **Trigger cell.** Source, symbol of the type, level, and below "Edge, Auto" or "Pulse width, Normal". It is drawn from the trigger that is set, never from a copy.
 - **Time cell**, 142 px. Time/div, and below always the word: "Delay 0 s", "Delay +235 µs".
 - **Memory cell.** Sample rate and memory on text line y 16; under them a strip 18 px high at y 23. The strip is a miniature of the real record with the plot's window on it. In Scope it shows the selected channel only; in Bus two lanes. Where a column covers more than half a period it draws an outline, not a block.
@@ -145,7 +145,7 @@ Both layouts are built and tested in either case. The board reports its two fact
 
 ### Rules for every drawer
 
-- **Pages, never scrolling.** The last row is "More" with an arrow and the names of what is there ("Holdoff, coupling"); on page 2 it is "Back". A tap or a vertical swipe turns the page.
+- **Pages, never scrolling.** The last row is "More" with an arrow and the names of what is there ("Holdoff, coupling"); on page 2 of two it is "Back". From three pages on it has an arrow back, "Page 2 of 5" and what comes next, and an arrow on. A tap or a vertical swipe turns the page.
 - **Way out.** The cross stands at the left of the title, far from Undo. A sub-page has a back arrow there.
 - **Fixed order.** A setting keeps its page and its place for every type.
   - Trigger: type, source, slope or pulse, level, mode, actions. Page 2: the type's limits, "Width measured at", holdoff.
@@ -161,7 +161,8 @@ Both layouts are built and tested in either case. The board reports its two fact
 | Removing action | outlined, with words in the error colour |
 
 - A reading that is switched on has a raised dark fill, a 2 px edge and the cut corner instead of the full chosen fill. Its place, 1 or 2, stands in the corner.
-- A control that cannot be used keeps its place, greyed, and its reason is on the screen ("Roll needs 50 ms/div or slower").
+- A control that cannot be used keeps its place, greyed, and its reason is on the screen ("Roll needs 50 ms/div or slower"): once for controls that need the same, and dimmer than what can be used.
+- **A touch area is its button** and at most 6 px about it. No two have a place in common, and what stands between two rows belongs to neither.
 - **Keypad** (04, 12). The unit keys are Enter. It shows the old value and the limits. The sign key is grey for a scale.
 - **Undo drawer** (06). A bar "The settings now" separates undone steps (above) from done ones (below). Tapping a step undoes back to there, that step included.
 - **Mask drawer** (25 to 27, 40). Channel, tolerance, what happens on a failure, Pause or Continue, Reset counts, Build new, Clear mask. The verdict is in the dock only.
@@ -189,14 +190,14 @@ An instrument that contradicts itself is not believed again. Each rule is a requ
 
 - Rulers, tags and texts on the plot have a 1 px outline in the plot colour and **no filled backing**. The trace stays visible between the letters.
 - Every result goes to the dock, not onto the plot. The cursor difference is there: "B − A 3.600 µs, 277.8 kHz" (30).
-- The magnifier (29) stands in the drawer while a cursor is dragged. With the drawer closed it is small, in the corner farthest from the finger, and goes when the finger lifts.
+- There is no magnifier. A cursor snaps to an edge near the finger, and Adjust moves it by one pixel a detent (section 24, J4).
 - The value of a drag is outlined text just below the moved ground line (02). The head's notice names the change.
 - The mask's flag "Failed here" stands left of the failed column, in empty divisions (27).
 - A test draws each state with and without texts and counts the trace pixels that disappear. Allowed: those under letters and their outline.
 
 ## 7. Notices
 
-All notices use the memory cell's place in the head, two lines. Only one is shown; a refusal replaces an offer, an offer replaces a report.
+All notices use the memory cell's place in the head, two lines; in Focus, which has no memory cell, they stand on the plot under the head and cover no reading. Only one is shown; a refusal replaces an offer, an offer replaces a report.
 
 | Notice | Example | Ends |
 |---|---|---|
@@ -226,7 +227,7 @@ When the trigger source changes, the level is kept if it lies inside the new sou
 | Slide on an underlined value | changes it | minus, plus | Adjust |
 | Hold the plot | "cursor, zoom, trigger here" | Tools | Cursors, Zoom |
 | Double tap the plot | Focus on or off | Tools > Focus, Leave | none |
-| Hold Undo | the list of steps | corner mark | none |
+| Hold Undo | the list of steps | corner mark | Quick: undo |
 
 **Rules of the recogniser**
 
@@ -239,7 +240,7 @@ When the trigger source changes, the level is kept if it lies inside the new sou
 - Three or more contacts cancel what is under way, restore the value and ignore touch for 300 ms.
 - Buttons act on release; sliding off cancels.
 - Double tap: 400 ms and 40 px. Hold: 600 ms.
-- Snap, when two edges lie together: the selected channel's edge wins.
+- Snap, when two edges lie together: the selected channel's edge wins. "Snap to edges" in the Cursors drawer switches it off.
 
 **Undo.** One gesture is one step. Turns of one knob within 600 ms are one step.
 
@@ -257,7 +258,7 @@ A small knob with a notch stands on every value that a knob turns now. **It has 
 | knob with arrows left and right | horizontal: time/div, delay, span, zoom |
 | knob without arrows | Adjust |
 
-Adjust's mark stands on one value of the open drawer. A tap on another value moves it there; a push of Adjust moves it to the next one.
+Adjust's mark stands on one control of the open drawer: a number, a choice, a switch, a key, a link or the page row. A tap on another value moves it there; a push of Adjust moves it to the next control. A turn changes a number or a choice, switches, does what a key does (once a turn), opens a link or turns the page. So nothing needs a finger.
 
 | Where | Vertical | Horizontal | Adjust |
 |---|---|---|---|
@@ -283,7 +284,7 @@ Adjust's mark stands on one value of the open drawer. A tap on another value mov
 | any state in a light skin | as above | software, because the plane's colours are fixed |
 | *(added 2026-12-22)* any state in a Dark room or colour-blind skin | as above | software, for the same reason; the place is that of every other skin (section 18, D3) |
 
-- **Bus.** Packet, bytes and trace are one selection. The chosen packet stays in a fixed row with its actions; on the trace, what lies outside it steps back. Buttons say what they match: "Trigger on W 50 00 20", "Trigger on no answer". "Next like this" is always the rightmost; a second trigger choice goes to its left. An acknowledged byte has a tick, a missing answer a red N. "1 error" is a text; "Errors only" is a switch of its own. A condition that the trigger cannot do is a grey button with the reason. If T is off the plot, it stands at the edge with an arrow.
+- **Bus.** Packet, bytes and trace are one selection. The chosen packet has its actions in its row, as near the middle as the list's ends allow: a list that is long enough is always full. A finger can look through the list without choosing. On the trace, what lies outside the packet steps back. Buttons say what they match: "Trigger on W 50 00 20", "Trigger on no answer". "Next like this" is always the rightmost; a second trigger choice goes to its left. An acknowledged byte has a tick, a missing answer a red N. "1 error" is a text; "Errors only" is a switch of its own. A condition that the trigger cannot do is a grey button with the reason. If T is off the plot, it stands at the edge with an arrow.
 - **Measure.** "Row 3 of 11", "24 captures". Columns: Now, Mean, Minimum, Maximum, Deviation. The chosen row has Remove; "Reset statistics" clears the figures. No limit on rows.
 - **Measure, Add** (37). The Readings drawer opens beside the table. The history bar and the keys Remove and "Reset statistics" give way; all five figures stay.
 - **FFT.** Peaks are H1, H2 ... for harmonics and S1 for others. The dock gives the marker's relative and absolute level.
@@ -331,11 +332,11 @@ These values passed the floors below. They must not change the small scopes' col
 | `chosen` (new) | 7c92a8 | 44627f | b8cfe4 | b08d57 | c27c4c |
 | `chosen-ink` (new) | 060b11 | ffffff | 000000 | 15100c | 120c08 |
 | `action` (new) | 2c3e4c | c3d0db | 2e3a44 | 46382a | 44464e |
-| `err-text` (new) | ff7468 | b80008 | ff7c68 | fe7a24 | ff8478 |
-| `err`, `dec-bad` | fe0c18 | ea0008 | fe0c18 | fe6a0c | fe0c18 |
-| `trigger` | ce902a | 681400 | ce902a | 7880fc | f0e0ff |
-| `trig-level` | 7a5520 | b08a80 | a3672a | 4a4e88 | 7c7488 |
-| `accent` | eef2ff | 10204a | ffffff | f4eef6 | ce902a |
+| `err-text` (new) | ff7468 | b80008 | ff7c68 | ff7c70 | ff8478 |
+| `err`, `dec-bad` | fe0c18 | ea0008 | fe0c18 | fe0c18 | fe0c18 |
+| `trigger` | ce902a | 681400 | ce902a | ce902a | ce902a |
+| `trig-level` | 7a5520 | b08a80 | a3672a | 6a4b1c | 7a5520 |
+| `accent` | eef2ff | 10204a | ffffff | f4eef6 | eef2ff |
 | `accent-ink` | 060b11 | ffffff | 000000 | 211c18 | 0a0a0a |
 | `ref` | aebccb | 66737f | c8d4e0 | c4b9a8 | aeb4bd |
 
@@ -349,7 +350,10 @@ Colour distance is the straight distance in OKLab, times 100. Contrast is the WC
 
 | What | At least |
 |---|---|
-| trigger, error and accent: from each other and from all four channels | distance 20 |
+| trigger, error and accent: from each other and from all four channels | distance 20; in Dark room 14 for the trigger, whose amber is near all that is dim |
+| hue of the trigger | amber to dark brown in every skin; only Dark room for colour-blind eyes has another, where no amber is far enough from its red and orange channels |
+| an old trace on the plot | contrast 3; 4.5 in High contrast |
+| a channel's digit on dock and drawer | contrast 4.5 |
 | channel from channel | distance 12, and the number is always beside the colour |
 | the same, in the colour-blind variants, seen with simulated colour blindness (red, green, blue) | distance 15, and a letter or shape |
 | stale value on its ground | contrast 4.5 |
@@ -1554,3 +1558,48 @@ X-Y, Spectrogram, Bode and Sound have no picture on the scope's screen; the web 
 ### I6. A record of another time/div
 
 After a change of the time/div, on a held record or until the first new one is there, the record is stretched about the trigger, so that it stands where the axis says. The FPGA cannot do that, so software draws until records come steadily again; then the plane is back. (Found on the demo: at 1 s/div a 1 kHz square stood ten seconds long under an axis of seconds.)
+
+## 24. Decisions after the third reviews (2026-12-24)
+
+Two reviewers used the working build again: visual 8.0, usability 6.0. What they found is repaired, and a test holds each repair.
+
+### J1. A verdict or a reading that is not known is not given
+
+- The mask says "Not testing" with what changed ("CH1 position changed", "Build new") after any setting that moves the picture: scale, position, probe, invert, time/div, delay.
+- A rise time of fewer samples than can carry one is "< 2.00 ns", in the dock, the table and on the plot, from one source.
+- Auto-detect does not call a sine PWM, and says when it replaced the trigger.
+- Figures dim only after a second without a new one; they do not blink.
+
+### J2. Stopped looks stopped **[owner]**
+
+Stopped fills the run cell in the foreground's colour, Waiting in the trigger's, always with the word. This departs from the neutral mark of section 3: a scope that has stopped is seen from across the room.
+
+### J3. Lists
+
+- The commonest first: the five protocols that most people mean open the protocols' list, in order of use; the rest follow in the sheets' order.
+- Setups is a list of its 20 places, "Setup 1" or "Empty 2", eight a page. What can be done with the chosen one stands below: "Save in 2", or Replace and Recall.
+- The limits of a pulse read as what they are: "Shorter than 1.00 µs".
+
+### J4. Cursors
+
+- Adjust moves the active cursor by one pixel a detent, and faster in a spin. The keypad takes any place.
+- The cell in the dock shows A, B, Δ and 1/Δ. The drawer's rows are hidden while the cursors are off.
+
+### J5. What a change keeps
+
+- V/div on a knob, a pinch or a key keeps the zero where it stands on the screen; the position in volts follows.
+- Another type of trigger keeps the level, wherever the new type has one.
+- Default setup switches on channel 1 alone.
+- Statistics of a measurement go on when another is added or removed.
+
+### J6. One look, one meaning
+
+- The dotted underline stands under a number that opens the keypad, and nothing else.
+- A tile with a slide is a switch (Zoom, Focus, Lock touch), one with an arrow opens a drawer, a filled one acts. Cursors, Math and Reference say "On" when they are.
+- "Channel off" is on a page without Probe.
+- A report in the head opens what it reports on when it is tapped.
+
+### J7. Known, and left
+
+- The web page is one page for all scopes and has the small scopes' words: Spectrum for FFT, Compare for Mask, Vpp for Peak-peak, Autoset for Auto setup, Offset for Position, and a sample rate for each channel. Section 10 is not kept there.
+- That holding a reading's tile puts it first is said in the guide, not on the screen.
