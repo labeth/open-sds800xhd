@@ -69,8 +69,8 @@ func TestTouchDrawers(t *testing.T) {
 		for _, r := range tab.Rows {
 			if r.ID == "sys.typeface" {
 				found = true
-				if r.Available {
-					t.Error("the page is told that the typeface can be changed")
+				if !r.Available {
+					t.Error("the page is told that the typeface cannot be changed")
 				}
 			}
 		}
