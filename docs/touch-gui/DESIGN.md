@@ -1590,7 +1590,9 @@ Stopped fills the run cell in the foreground's colour, Waiting in the trigger's,
 - V/div on a knob, a pinch or a key keeps the zero where it stands on the screen; the position in volts follows.
 - Another type of trigger keeps the level, wherever the new type has one.
 - Default setup switches on channel 1 alone.
-- Statistics of a measurement go on when another is added or removed.
+- Statistics of a measurement go on when another is added or removed. When one of the captures counted was clipped or had too few samples on the edge, Mean, Minimum, Maximum and Deviation say so instead of a number, until "Reset statistics".
+- The reference's cell names the scale it is drawn at, which is the channel's; another one that it was stored at is in the title ("Stored at 1.00 V"). A channel that was off is not stored.
+- Switching a channel off stops what else reads it (bus decode, maths, FFT source), so that the other one has the full rate; the notice names it. Only a bus trigger that needs the line keeps it sampled.
 
 ### J6. One look, one meaning
 
