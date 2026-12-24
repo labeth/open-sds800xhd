@@ -26,7 +26,7 @@ import (
 // The page of this scope has the drawers of its screen,
 // each control of them and no other (REQ-DSO-418), for this scope's channels,
 // record word, probes and defaults, in the states that change the drawers. It
-// offers no typeface, which the layout fixes.
+// offers the scope's typefaces.
 func TestTouchDrawers(t *testing.T) {
 	h, pc, ctl := touchScope(t)
 	states := []func(){func() { ctl.SetRunning(false); time.Sleep(50 * time.Millisecond) }}
