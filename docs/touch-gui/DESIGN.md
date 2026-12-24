@@ -1598,7 +1598,7 @@ Stopped fills the run cell in the foreground's colour, Waiting in the trigger's,
 
 - The dotted underline stands under a number that opens the keypad, and nothing else.
 - A tile with a slide is a switch (Zoom, Focus, Lock touch), one with an arrow opens a drawer, a filled one acts. Cursors, Math and Reference say "On" when they are.
-- "Channel off" is on a page without Probe.
+- "Channel off" stands apart from the choices above it: the gauge "Range used" is between it and Probe.
 - A report in the head opens what it reports on when it is tapped.
 
 ### J7. Known, and left
