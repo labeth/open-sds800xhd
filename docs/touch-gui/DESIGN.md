@@ -145,7 +145,7 @@ Both layouts are built and tested in either case. The board reports its two fact
 
 ### Rules for every drawer
 
-- **Pages, never scrolling.** The last row is "More" with an arrow and the names of what is there ("Holdoff, coupling"); on page 2 of two it is "Back". From three pages on it has an arrow back, "Page 2 of 5" and what comes next, and an arrow on. A tap or a vertical swipe turns the page.
+- **Pages, never scrolling.** The last row has an arrow back, "Page 2 of 5" with the names of what comes next ("Holdoff, coupling"), and an arrow on; from two pages on (section 25, K6). A tap or a vertical swipe turns the page.
 - **Way out.** The cross stands at the left of the title, far from Undo. A sub-page has a back arrow there.
 - **Fixed order.** A setting keeps its page and its place for every type.
   - Trigger: type, source, slope or pulse, level, mode, actions. Page 2: the type's limits, "Width measured at", holdoff.
@@ -310,7 +310,7 @@ One spelling per thing, on the screen, in the web view and in the code's texts.
 | Row 3 of 11; Packet 5 of 10 (always: the chosen one, of all) | 6 of 11 for rows shown |
 | Averages (Average mode) | Averages: Average only |
 | No answer | NACK, except as the N in the byte lane |
-| More, Back | Page 1 of 2 |
+| Page 1 of 2, with an arrow each way | More, Back |
 | Auto setup, Default setup | Autoset, Reset |
 
 Numbers use a real minus sign (−), a space before the unit, and a point for decimals.
@@ -1284,7 +1284,7 @@ The glyph generator that slice 7 wrote for the large digits stays in `render/`. 
 | Bandwidth limit | `Channel.Limit`, "20M" behind the probe. Where the cell has no room for both, the probe stays and the drawer has the limit |
 | First run | `View.FirstRun`: "No signal yet", with a large Auto setup |
 | Zoomed time/div | `View.Zoomed` |
-| Tags of maths and reference | `GripsOf` gives M and R1. They open their drawer. They cannot be dragged, because neither has a position of its own to set |
+| Tags of maths and reference | `GripsOf` gives M and R1. They open their drawer. They cannot be dragged: maths has no position of its own, and a reference goes with its channel or stays as it was stored (section 25, K3) |
 
 ### F3. Truth: a picture that is not of now
 
@@ -1572,12 +1572,12 @@ Two reviewers used the working build again: visual 8.0, usability 6.0. What they
 
 ### J2. Stopped looks stopped **[owner]**
 
-Stopped fills the run cell in the foreground's colour, Waiting in the trigger's, always with the word. This departs from the neutral mark of section 3: a scope that has stopped is seen from across the room.
+Stopped fills the run cell in the foreground's colour, Waiting in the trigger's (by day in a light amber, where the trigger's dark red read as an error), always with the word. This departs from the neutral mark of section 3: a scope that has stopped is seen from across the room.
 
 ### J3. Lists
 
 - The commonest first: the five protocols that most people mean open the protocols' list, in order of use; the rest follow in the sheets' order.
-- Setups is a list of its 20 places, "Setup 1" or "Empty 2", eight a page. What can be done with the chosen one stands below: "Save in 2", or Replace and Recall.
+- Setups is a list of its 20 places, "Setup 1" or "Empty 2", eight a page; the page row names the next as "Setups 9 to 16". What can be done with the chosen one stands below: "Save in 2", or Replace and Recall.
 - The limits of a pulse read as what they are: "Shorter than 1.00 µs".
 
 ### J4. Cursors
@@ -1605,3 +1605,46 @@ Stopped fills the run cell in the foreground's colour, Waiting in the trigger's,
 
 - The web page is one page for all scopes and has the small scopes' words: Spectrum for FFT, Compare for Mask, Vpp for Peak-peak, Autoset for Auto setup, Offset for Position, and a sample rate for each channel. Section 10 is not kept there.
 - That holding a reading's tile puts it first is said in the guide, not on the screen.
+
+## 25. Decisions after the fourth reviews (2026-12-24)
+
+Visual 8.6, usability 7.0. What was found is repaired, and tests hold the repairs.
+
+### K1. The cursors' channel
+
+- The voltage cursors read in the selected channel's volts, and the cell names the channel. They keep their place on the screen when another channel is selected; that is no setting and no step of Undo.
+- The cell has at least three digits, and names 1/Δ.
+
+### K2. Pressing again is not undoing
+
+On this scope Undo undoes. "Recall" and "Default setup", pressed again, do the same thing again.
+
+### K3. References
+
+- "Scale and place" has two choices. "With channel": the reference is drawn at its channel's scale and position, to compare with it. "As stored": it keeps the scale and position it was stored at, and stands apart from the live trace.
+- "Store now" over a reference that is in use asks first, as Setups does.
+
+### K4. The mask on the plot
+
+- The mark of a failure stays within the plot. When the whole record fails, the plot is not flooded; with "Go on" a failure leaves a quiet mark too.
+- Without a mask the plot says so, and that "Build new" makes one.
+
+### K5. The FFT says what would help
+
+When the record is too short to tell the tones apart, the plot names the time/div that would do. A tap near a peak takes the marker there. With both markers at one place the cell says "R is here: drag one".
+
+### K6. Smaller things
+
+- All drawers have one page row, whether of two pages or five.
+- A reason that has no room beside its row's name stands in the row, in the same letters. A stepper's name stands above its keys, on or off.
+- A button that cannot be used now keeps its name, in grey.
+- The chosen channel's button has the channel's colour, unmixed, under it.
+- One finger drawn across the zoomed plot, the FFT or a held packet moves nothing, and a notice says that two fingers move the view.
+- A press of Run/Stop that stops has no notice: the run cell says it.
+- The delay goes to five divisions on each side; a longer time/div shows the rest of the record, also of a held one, and Zoom goes into it from there. The notice at the end says so. The scope places the trigger as a share of its screen, and more than that is not proven on a unit.
+
+### K7. Known, and left
+
+- Default setup sets the trigger's level to 0 V, as every scope's does. On a signal from 0 V up the scope then says "No trigger"; Level 50 % or Auto setup finds it.
+- Dark room for colour-blind eyes: seven colours that three kinds of colour-blind sight can tell apart do not fit into so little light. The trigger stays violet (no warm colour comes nearer than 9 to the floor of 15), and CH3 and CH4 have contrasts of 2.6 to 2.8 instead of 3.
+- In the table of measurements a deviation has its own prefix: in the row's it would mostly read 0.
