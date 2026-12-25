@@ -1,6 +1,7 @@
 package scopeboard
 
 import (
+	"math"
 	"testing"
 
 	"github.com/labeth/open-dso-core/hal"
@@ -73,6 +74,28 @@ func TestProfileRollsWhereThePlannerDoes(t *testing.T) {
 			_, err := b.Planner().Plan(hal.Request{Channels: []int{0, 1}, TimePerDivS: s, Mode: hal.RollMode})
 			if rolls := s >= tb.RollFromS*0.999; rolls != (err == nil) {
 				t.Errorf("%d MHz, %g s/div: rolls %v, the planner says %v", mhz, s, rolls, err)
+			}
+		}
+	}
+}
+
+// The profile's full-rate time/div is the slowest one whose record is
+// still sampled at 2 GSa/s and read whole: 200 us/div, a screen of 4 M
+// samples of the 10 M points; at 500 us/div the readout compresses.
+func TestProfileFullRateIsTheSlowestStep(t *testing.T) {
+	for _, mhz := range []int{70, 100, 200} {
+		b := &Board{id: platform.Identity{Channels: 4, BandwidthMHz: mhz}}
+		tb := b.Profile().Timebase
+		if math.Abs(tb.FullRateTdivS-200e-6) > 1e-12 {
+			t.Errorf("%d MHz: full rate to %g s/div, want 200 us", mhz, tb.FullRateTdivS)
+		}
+		for _, s := range tb.TdivS {
+			p, err := b.Planner().Plan(hal.Request{Channels: []int{0}, TimePerDivS: s})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if s <= tb.FullRateTdivS*1.001 && math.Abs(p.SampleS-0.5e-9) > 1e-15 {
+				t.Errorf("%d MHz, %g s/div: a sample every %g s, not the full rate", mhz, s, p.SampleS)
 			}
 		}
 	}
