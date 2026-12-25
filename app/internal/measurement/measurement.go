@@ -15,7 +15,8 @@ import (
 )
 
 // Trace measures one 16-bit trace whose words are centred on 0x8000.
-// sampleS is the interval between its words.
+// sampleS is the interval between its words. A trace that stands at the
+// converter's end is measured as clipped.
 // TRLC-LINKS: REQ-HD-010
 func Trace(t sample.Trace, sampleS float64) *measure.Result {
 	if t.Format.Storage != sample.U16 || t.Format.Mid != 0x8000 {
@@ -24,7 +25,7 @@ func Trace(t sample.Trace, sampleS float64) *measure.Result {
 	// v = (word − Zero)·PerCode − OffsetV = (word/256 − 128)·vpc − offV
 	vpc := t.Scale.PerCode * 256
 	offV := (t.Scale.Zero-0x8000)*t.Scale.PerCode + t.Scale.OffsetV
-	return measure.ComputeQ8(t.Codes16, vpc, offV, sampleS)
+	return measure.ComputeQ8(t.Codes16, vpc, offV, sampleS).WithClip(measure.TraceClips(&t, len(t.Codes16)))
 }
 
 // EdgeOffset is the distance in words from at to the nearest rising
