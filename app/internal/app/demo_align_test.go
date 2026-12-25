@@ -120,3 +120,15 @@ func TestDemoFirstView(t *testing.T) {
 		}
 	}
 }
+
+// A setting made during AUTO or a search for a bus ends it and stands,
+// whichever way it comes in, through this scope's own UI, web and SCPI.
+// TRLC-LINKS: REQ-HD-009
+func TestASettingEndsAuto(t *testing.T) {
+	profile, demo := demoFiles(t)
+	demotest.SettingsEndAuto(t, profile, demo, func(o *scopeapp.Options) {
+		o.SCPI = func(env *scopeapp.Env) (scopeapp.SCPI, error) {
+			return scpiEngine(env, env.Board, &platform.Log{}, "test")
+		}
+	})
+}

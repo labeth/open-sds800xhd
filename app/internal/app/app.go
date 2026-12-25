@@ -97,7 +97,7 @@ func scpiEngine(env *scopeapp.Env, b hal.Board, log *platform.Log, version strin
 		log.Printf("%v", err)
 	}
 	eng := core.New(dl, env.Model)
-	return scopeapp.SCPI{Exec: eng.Exec, Report: eng.Report}, nil
+	return scopeapp.SCPI{Exec: eng.Exec, Report: eng.Report, BeforeSetting: eng.BeforeSetting}, nil
 }
 
 // selectChannel is the board's channel selection for the dialect; nil on
