@@ -706,6 +706,12 @@ func (b *Board) serialSettings(x *trigger.SerialSet, p hal.ProtoTrigger) error {
 		}
 		l.ChecksumError, l.SyncError, l.ParityError, l.Spec2 = c.ChecksumError, c.SyncError, c.ParityError, c.Spec2
 		l.ErrorID, l.ErrorLength = c.ErrorID, c.ErrorLength
+	case *prototrig.Bus: // the panel's and the web page's bus trigger
+		t, err := busTrigger(c)
+		if err != nil {
+			return err
+		}
+		return b.serialSettings(x, t)
 	case nil:
 		return hal.Refuse("serial trigger", "no protocol given")
 	default:
