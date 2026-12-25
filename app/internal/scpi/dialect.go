@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/labeth/open-dso-core/hal"
+	"github.com/labeth/open-dso-core/instrument"
 	"github.com/labeth/open-dso-core/measure"
 	"github.com/labeth/open-dso-core/sample"
 	core "github.com/labeth/open-dso-core/scpi"
@@ -326,6 +327,7 @@ func (d *dialect) commands() []core.Command {
 func Defaults(channels int) core.State {
 	s := core.State{
 		TimeDivS: 200e-9, Depth: 10_000_000, Sweep: hal.Auto, Running: true,
+		EresLen: instrument.DefaultEresLen,
 	}
 	for range channels {
 		s.Channels = append(s.Channels, hal.Channel{VoltsDiv: 1, Probe: 1, Coupling: hal.DC, Impedance: 1e6})
