@@ -50,6 +50,7 @@ func TestBusTriggerIsProgrammed(t *testing.T) {
 			r:     engine.SerialParams{Proto: engine.SerSPI, ChA: 1, ChB: 0, SPIClockHz: 1e6, CPHA: true, MSB: true, Bytes: bytes(0xA3, 0x0F)},
 			lines: [2]trigger.Line{{Source: 1, Level: 1.5}, {Source: 0, Level: 0.5}},
 			check: func(t *testing.T, s *trigger.SerialSet) {
+				t.Helper()
 				if s.SPI.Select != 2 || math.Abs(s.SPI.IdleS-1.5e-6) > 1e-12 || !s.SPI.LatchFalling {
 					t.Errorf("a frame ends after %g s idle, latch on fall %v: want 1.5 clocks of 1 µs, falling", s.SPI.IdleS, s.SPI.LatchFalling)
 				}
@@ -71,6 +72,7 @@ func TestBusTriggerIsProgrammed(t *testing.T) {
 			r:     engine.SerialParams{Proto: engine.SerUART, ChA: 3, Baud: 115200, Parity: "even", Bytes: bytes(0x55)},
 			lines: [2]trigger.Line{{Source: 3, Level: 1.5}},
 			check: func(t *testing.T, s *trigger.SerialSet) {
+				t.Helper()
 				u := s.UART
 				if u.Baud != 115200 || u.Bits != 8 || u.Parity != 2 || u.Condition != 2 || !u.IdleHigh || u.MSBFirst {
 					t.Errorf("UART %+v", u)
@@ -83,6 +85,7 @@ func TestBusTriggerIsProgrammed(t *testing.T) {
 			r:     engine.SerialParams{Proto: engine.SerUART, ChA: 0, Baud: 9600, Inverted: true, Pattern: []engine.PatternElem{{Kind: 4}}},
 			lines: [2]trigger.Line{{Source: 0, Level: 1.5}},
 			check: func(t *testing.T, s *trigger.SerialSet) {
+				t.Helper()
 				if s.UART.Condition != 3 || s.UART.IdleHigh {
 					t.Errorf("UART %+v", s.UART)
 				}
@@ -99,6 +102,7 @@ func TestBusTriggerIsProgrammed(t *testing.T) {
 			r:     engine.SerialParams{Proto: engine.SerCAN, ChA: 0, Baud: 500_000},
 			lines: [2]trigger.Line{{Source: 0, Level: 1.5}},
 			check: func(t *testing.T, s *trigger.SerialSet) {
+				t.Helper()
 				if s.CAN.Condition != 0 {
 					t.Errorf("CAN %+v", s.CAN)
 				}

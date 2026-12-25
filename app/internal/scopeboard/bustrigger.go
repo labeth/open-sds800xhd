@@ -206,7 +206,7 @@ func busCAN(r *prototrig.SerialParams, pat []engine.PatternElem, line prototrig.
 
 // linPID is a LIN identifier with its two parity bits, as the header's byte.
 func linPID(id int) int {
-	odd := func(mask int) int { return bits.OnesCount(uint(id&mask)) & 1 } //nolint:gosec // G115: a mask of six bits
+	odd := func(mask int) int { return bits.OnesCount(uint(id&mask)) & 1 } // a mask of six bits
 	return id | odd(0b010111)<<6 | (1-odd(0b111010))<<7
 }
 
