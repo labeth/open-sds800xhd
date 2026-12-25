@@ -1,6 +1,7 @@
 package scpi
 
 import (
+	"math"
 	"strconv"
 	"strings"
 
@@ -110,16 +111,10 @@ func (d *dialect) legacy() []core.Command {
 		if err != nil || !ok {
 			return nil, err
 		}
-		if !(v > 0) {
+		if !(v > 0) || math.IsInf(v, 0) {
 			return nil, c.Error(core.ErrDataOutOfRange)
 		}
-		return func(ch *hal.Channel) {
-			if ch.Probe > 0 {
-				ch.VoltsDiv *= v / ch.Probe
-				ch.OffsetV *= v / ch.Probe
-			}
-			ch.Probe = v
-		}, nil
+		return nil, d.pickProbe(c, v)
 	})
 	chq("C#:ATTN", func(_ *core.Call, ch hal.Channel) (string, string) {
 		return strconv.FormatFloat(ch.Probe, 'g', -1, 64), ""

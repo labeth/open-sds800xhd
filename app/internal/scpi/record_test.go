@@ -145,3 +145,21 @@ func TestMaskCommandsFollowThePanel(t *testing.T) {
 		t.Fatalf("operate on: mode %d", m)
 	}
 }
+
+// A probe factor set by a host keeps the trigger's comparator where it was,
+// as one picked at the panel does.
+// TRLC-LINKS: REQ-HD-009
+func TestProbeKeepsTheTriggerAtTheInput(t *testing.T) {
+	for _, set := range []string{":CHAN1:PROB VAL,10", "C1:ATTN 10"} {
+		e, x := newEngine(t)
+		e.Exec([]byte("C1:TRLV 1"))
+		e.Exec([]byte(set))
+		c := x.s.Channels[0]
+		if lv := x.s.Trigger.LevelV(); math.Abs(lv-10) > 1e-9 || c.Probe != 10 || c.VoltsDiv != 10 {
+			t.Errorf("%s: level %g V, %+v; want 10 V at the tip", set, lv, c)
+		}
+		if got := string(e.Exec([]byte(":SYST:ERR?"))); !strings.HasPrefix(got, "0,") {
+			t.Errorf("%s: %s", set, got)
+		}
+	}
+}

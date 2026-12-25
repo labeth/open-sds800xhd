@@ -250,6 +250,17 @@ func changeCh(c *core.Call, ch int, fn func(ch *hal.Channel)) error {
 	})
 }
 
+// pickProbe sets the call's channel's probe factor as the panel does: the
+// V/div, the offset and the trigger level stay the same at the BNC.
+// TRLC-LINKS: REQ-HD-009
+func (d *dialect) pickProbe(c *core.Call, v float64) error {
+	n, err := d.channel(c)
+	if err != nil {
+		return err
+	}
+	return change(c, func(s *core.State) error { s.PickProbe(n, v); return nil })
+}
+
 // commands is the dialect's command table.
 func (d *dialect) commands() []core.Command {
 	id := d.cfg.Identity
@@ -471,14 +482,7 @@ func (d *dialect) channels() []core.Command {
 			if !(v > 0) || math.IsInf(v, 0) {
 				return nil, c.Error(core.ErrDataOutOfRange)
 			}
-			// The V/div and offset stay the same at the BNC.
-			return func(ch *hal.Channel) {
-				if ch.Probe > 0 {
-					ch.VoltsDiv *= v / ch.Probe
-					ch.OffsetV *= v / ch.Probe
-				}
-				ch.Probe = v
-			}, nil
+			return nil, d.pickProbe(c, v)
 		}),
 		chq(":CHANnel#:PROBe?", func(c *core.Call, ch hal.Channel) { c.NR3(ch.Probe) }),
 	}
