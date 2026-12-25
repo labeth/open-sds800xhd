@@ -13,6 +13,7 @@ permissions:
 jobs:
   build-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       # The app requires open-dso-core from ../../open-dso-core (app/go.mod's
@@ -35,7 +36,48 @@ jobs:
       - name: test
         run: make test
       - name: arm64 build
-        run: make app ota boardtest
+        run: make app ota boardtest hdcheck
+      # The guest suites behind the simulator's build tags compile (make vet
+      # vets them); they run only in the simulator, a local lane.
+      - name: simulator harness build
+        working-directory: sim
+        run: go build ./...
+      # The firmware as the browser demo: WebAssembly, against a simulated board
+      - name: demo build
+        run: make demo
+
+  # Known vulnerabilities the code can reach, in the standard library of the
+  # go.mod toolchain and in the modules it requires.
+  vulncheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [app, ota, sim]
+    defaults:
+      run:
+        working-directory: ${{ matrix.module }}
+    steps:
+      - uses: actions/checkout@v4
+      # app and ota require open-dso-core from ../../open-dso-core (their
+      # go.mod replaces) until the core is released and pinned by tag.
+      - name: Check out open-dso-core
+        uses: actions/checkout@v4
+        with:
+          repository: labeth/open-dso-core
+          ref: main
+          path: .dso-core
+          token: ${{ secrets.DSO_CORE_TOKEN || github.token }}
+      - name: Place open-dso-core next to the repository
+        working-directory: ${{ github.workspace }}
+        run: mv .dso-core ../open-dso-core
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: ${{ matrix.module }}/go.mod
+          cache: false
+      - name: govulncheck
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
 
   # The open PL (fpga/): the iverilog testbenches, Verilator lint and the
   # yosys neutrality check of the shareable blocks. Vivado never runs in CI.
