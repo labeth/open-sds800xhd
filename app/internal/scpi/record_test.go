@@ -177,3 +177,25 @@ func TestTRLVKeepsAPulseTriggersWidth(t *testing.T) {
 		t.Errorf("placed %v, at level %v, level %g", c.Placed, c.AtLevel, x.s.Trigger.LevelV())
 	}
 }
+
+// *RST returns the waveform transfer, the measurement source and the mask
+// test to their start too.
+// TRLC-LINKS: REQ-HD-009
+func TestResetOfTheHostsOwnSettings(t *testing.T) {
+	mask := engine.NewFrameMask()
+	d, err := Dialect(Config{Channels: 4, Mask: mask})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := core.New(d, &fake{s: Defaults(4)})
+	q := ":WAV:STAR?;INT?;POIN?;WIDT?;BYT?;SOUR?;:MEAS:SIMP:SOUR?;:MTES?;:MTES:OPER?;:MTES:SOUR?"
+	first := string(e.Exec([]byte(q)))
+	e.Exec([]byte(":WAV:STAR 5;INT 3;POIN 9;WIDT WORD;SOUR C3;:WAV:BYT MSB;:MEAS:SIMP:SOUR C2;:MTES ON;:MTES:OPER ON;:MTES:SOUR C4"))
+	if string(e.Exec([]byte(q))) == first || mask.MaskMode() != engine.MaskTest {
+		t.Fatal("the settings were not taken")
+	}
+	e.Exec([]byte("*RST"))
+	if got := string(e.Exec([]byte(q))); got != first || mask.MaskMode() != engine.MaskOff {
+		t.Errorf("after *RST: %q, mask mode %d; want %q and off", got, mask.MaskMode(), first)
+	}
+}

@@ -76,11 +76,23 @@ type dialect struct {
 // maxPoints is the largest DATA? transfer (spec 11 §7.1 :WAVeform:MAXPoint?).
 const maxPoints = 5_000_000
 
+// reset returns what the host interface keeps itself to its start: the
+// waveform transfer, the measurement source, the trigger headers' settings
+// and the mask test, which stops.
+// TRLC-LINKS: REQ-HD-009
+func (d *dialect) reset() {
+	*d = dialect{cfg: d.cfg, missing: d.missing, wfInterval: 1, trig: newTrigState(), mask: newMaskState()}
+	if d.cfg.Mask != nil {
+		d.cfg.Mask.SetMaskMode(d.mask.mode())
+	}
+}
+
 // Dialect is the SDS800X HD's dialect. The error lists the headers it binds
 // that are neither inventory rows nor spec 11 legacy forms.
 // TRLC-LINKS: REQ-HD-009
 func Dialect(cfg Config) (core.Dialect, error) {
-	d := &dialect{cfg: cfg, wfInterval: 1, trig: newTrigState(), mask: newMaskState()}
+	d := &dialect{cfg: cfg}
+	d.reset()
 	dl := core.Dialect{
 		Name:    "SDS800X HD",
 		Grammar: core.IEEE,
@@ -268,10 +280,14 @@ func (d *dialect) commands() []core.Command {
 	commons := core.Commons{
 		IDN: func() string { return strings.Join([]string{id.Manufacturer, id.Model, id.Serial, id.Version}, ",") },
 		Reset: func(c *core.Call) error {
-			return change(c, func(s *core.State) error {
+			if err := change(c, func(s *core.State) error {
 				*s = Defaults(d.cfg.Channels)
 				return nil
-			})
+			}); err != nil {
+				return err
+			}
+			d.reset()
+			return nil
 		},
 		// No option is installed in this build: one 0 per option type
 		// (spec 11 §6.4).
@@ -685,6 +701,7 @@ func (d *dialect) measureCh(c *core.Call, ch int) *measure.Result {
 			k := hal.ProbeFactor(s.Channels[ch].Probe) / m.Probe
 			m.Scale.PerCode, m.Scale.OffsetV, m.Probe = m.Scale.PerCode*k, m.Scale.OffsetV*k, m.Probe*k
 		}
+		r = d.cfg.Measure(m, f.SampleS)
 	})
 	return r
 }
