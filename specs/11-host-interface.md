@@ -343,8 +343,8 @@ a header but keeps the `S` unit in SHORT and LONG. "—" = not observed; follow 
 | `*SRE <n>` / `*SRE?` | Service-request enable mask, stored like `*ESE`. |
 | `*STB?` | Status byte (NR1), §6.5. |
 | `*OPC` | Sets ESR bit 0. Commands complete synchronously, so this is immediate. |
-| `*OPC?` | Returns `1`. |
-| `*WAI` | No-op (all commands are sequential). |
+| `*OPC?` | Returns `1`. This app first waits for a record taken with the settings before it: at once while stopped, with no channel on, or once a NORMAL or SINGLE trigger has been armed and quiet (1 s, or 25 times the time/div if longer); at most 10 s + 20 times the time/div, 2 min at the longest. |
+| `*WAI` | No-op (all commands are sequential). This app waits as for `*OPC?`. |
 | `*RST` | Instrument default setup (same as the front-panel Default key; **UNVERIFIED** on a unit). |
 | `*TST?` | Returns `0`. |
 | `*OPT?` | One comma-separated field per option type the product supports, in option-type order (spec 15 §8): the option name (`FG`, `16LA`, `PA`, … table in spec 15 §8) when its licence state is "installed" (licence type 2), otherwise `0`; no trailing comma. SDS800X HD without options: `0,0,0` (three supported types; which three is **UNVERIFIED**). |
