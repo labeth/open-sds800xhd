@@ -59,3 +59,21 @@ func TestAbsentPartsHaveReasons(t *testing.T) {
 		}
 	}
 }
+
+// The profile says where the roll view starts: at the first time/div the
+// planner takes a roll plan at, on every model.
+func TestProfileRollsWhereThePlannerDoes(t *testing.T) {
+	for _, mhz := range []int{70, 100, 200} {
+		b := &Board{id: platform.Identity{Channels: 4, BandwidthMHz: mhz}}
+		tb := b.Profile().Timebase
+		if tb.RollFromS != 50e-3 { // spec 04 §7
+			t.Errorf("%d MHz: the scope rolls from %g s/div, want 50 ms", mhz, tb.RollFromS)
+		}
+		for _, s := range tb.TdivS {
+			_, err := b.Planner().Plan(hal.Request{Channels: []int{0, 1}, TimePerDivS: s, Mode: hal.RollMode})
+			if rolls := s >= tb.RollFromS*0.999; rolls != (err == nil) {
+				t.Errorf("%d MHz, %g s/div: rolls %v, the planner says %v", mhz, s, rolls, err)
+			}
+		}
+	}
+}

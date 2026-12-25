@@ -109,7 +109,9 @@ func (b *Board) profile1() hal.Profile {
 		Absent:     absentParts,
 		Budget:     hal.Budget{RAMBytes: 504 << 20, Cores: 2},
 		Stage:      1,
-		Timebase:   hal.TimebaseSpec{TdivS: tdivs, FullRateTdivS: timebase.TimeDiv(minEnum)},
+		Timebase: hal.TimebaseSpec{
+			TdivS: tdivs, FullRateTdivS: timebase.TimeDiv(minEnum), RollFromS: timebase.TimeDiv(rollMinEnum),
+		},
 	}
 }
 
