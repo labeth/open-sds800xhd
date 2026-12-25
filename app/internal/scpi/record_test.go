@@ -5,6 +5,7 @@ import (
 	"math"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/labeth/open-dso-core/engine"
 	"github.com/labeth/open-dso-core/instrument"
@@ -197,5 +198,34 @@ func TestResetOfTheHostsOwnSettings(t *testing.T) {
 	e.Exec([]byte("*RST"))
 	if got := string(e.Exec([]byte(q))); got != first || mask.MaskMode() != engine.MaskOff {
 		t.Errorf("after *RST: %q, mask mode %d; want %q and off", got, mask.MaskMode(), first)
+	}
+}
+
+// *OPC? answers for the settings before it: a stopped scope at once.
+// TRLC-LINKS: REQ-HD-009
+func TestOPCWithTheModel(t *testing.T) {
+	m := instrument.New(Defaults(4), nil)
+	d, err := Dialect(Config{Channels: 4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := core.New(d, m)
+	capture := func(n int) {
+		tr := sample.Trace{Codes16: make([]uint16, n), Valid: n, Format: sample.CodeFormat{Storage: sample.U16}}
+		m.Published(&sample.Frame{CaptureGen: m.State().CaptureGen, SampleS: 1, Traces: []sample.Trace{tr}})
+	}
+	capture(10)
+	was := m.State().CaptureGen
+	go func() {
+		for m.State().CaptureGen == was {
+			time.Sleep(time.Millisecond)
+		}
+		capture(20)
+	}()
+	if got := string(e.Exec([]byte(":TIM:SCAL 1E-3;*OPC?;:ACQ:POIN?"))); got != "1;"+core.FormatNR3(20, 3)+"\n" {
+		t.Errorf("after *OPC?: %q", got)
+	}
+	if got := string(e.Exec([]byte(":TRIG:STOP;:TIM:SCAL 1E-6;*OPC?"))); got != "1\n" {
+		t.Errorf("stopped: %q", got)
 	}
 }

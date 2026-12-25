@@ -289,6 +289,7 @@ func (d *dialect) commands() []core.Command {
 			d.reset()
 			return nil
 		},
+		Wait: core.WaitCapture,
 		// No option is installed in this build: one 0 per option type
 		// (spec 11 §6.4).
 		Option: func() string { return "0,0,0" },
