@@ -664,17 +664,22 @@ func reading(c *core.Call, p *meas.Param, r *measure.Result) string {
 	return meas.NoReading
 }
 
-// measureCh measures channel ch on the last frame; nil without one.
+// measureCh measures channel ch on the last frame, in volts behind the probe
+// factor of now; nil without a record of it.
 func (d *dialect) measureCh(c *core.Call, ch int) *measure.Result {
 	var r *measure.Result
 	c.Instrument().WithFrame(func(f *sample.Frame) {
 		if f == nil || d.cfg.Measure == nil {
 			return
 		}
-		for _, t := range f.Traces {
-			if t.Ch == ch {
-				r = d.cfg.Measure(t, f.SampleS)
-			}
+		t, ok := trace(f, ch)
+		if !ok {
+			return
+		}
+		m := *t
+		if s := c.Instrument().State(); m.Probe > 0 && ch < len(s.Channels) {
+			k := hal.ProbeFactor(s.Channels[ch].Probe) / m.Probe
+			m.Scale.PerCode, m.Scale.OffsetV, m.Probe = m.Scale.PerCode*k, m.Scale.OffsetV*k, m.Probe*k
 		}
 	})
 	return r

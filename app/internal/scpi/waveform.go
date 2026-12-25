@@ -95,13 +95,14 @@ func (d *dialect) wfHeader(c *core.Call, ch int, block string) string {
 	return src + ":WF " + block + ","
 }
 
-// trace is channel ch's trace of the last frame, with the frame.
+// trace is channel ch's trace of the last frame. A channel that was off when
+// the record was taken has none: its stand-in is a line nobody measured.
 func trace(f *sample.Frame, ch int) (*sample.Trace, bool) {
 	if f == nil {
 		return nil, false
 	}
 	for i := range f.Traces {
-		if t := &f.Traces[i]; t.Ch == ch && t.Valid > 0 {
+		if t := &f.Traces[i]; t.Ch == ch && t.Valid > 0 && !t.Unread {
 			return t, true
 		}
 	}
