@@ -120,3 +120,28 @@ func TestAChannelNotInTheRecord(t *testing.T) {
 		t.Error("a mask was built round a channel nobody sampled")
 	}
 }
+
+// The mask commands change the test that runs, whoever started it.
+// TRLC-LINKS: REQ-HD-009
+func TestMaskCommandsFollowThePanel(t *testing.T) {
+	mask := engine.NewFrameMask()
+	d, err := Dialect(Config{Channels: 4, Mask: mask})
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := core.New(d, &fake{s: Defaults(4)})
+	mask.SetMaskMode(engine.MaskTest) // the panel starts it
+	run(t, e, [][2]string{{":MTES?;:MTES:OPER?;:MTES:FUNC:SOF?", "ON;ON;OFF\n"}, {":MTES:FUNC:SOF ON", ""}})
+	if m := mask.MaskMode(); m != engine.MaskStopFail {
+		t.Fatalf("stop on fail set by the host left the panel's test in mode %d", m)
+	}
+	mask.SetMaskMode(engine.MaskOff) // and stops it
+	run(t, e, [][2]string{{":MTES?;:MTES:OPER?;:MTES:FUNC:SOF?", "ON;OFF;ON\n"}, {":MTES:FUNC:SOF OFF", ""}})
+	if m := mask.MaskMode(); m != engine.MaskOff {
+		t.Fatalf("a flag started the test the panel stopped: mode %d", m)
+	}
+	run(t, e, [][2]string{{":MTES:OPER ON", ""}})
+	if m := mask.MaskMode(); m != engine.MaskTest {
+		t.Fatalf("operate on: mode %d", m)
+	}
+}

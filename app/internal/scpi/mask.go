@@ -43,6 +43,21 @@ func (m *maskState) mode() int {
 	return engine.MaskTest
 }
 
+// follow takes over the mode the test runs in now: the panel and the page
+// switch it too, and a host's setting changes that test, not one it had
+// before. What the mode does not tell stays as the host set it: the function
+// on with the test not operating, stop on fail while it does not run.
+// TRLC-LINKS: REQ-HD-009
+func (m *maskState) follow(mode int) {
+	switch {
+	case mode == m.mode():
+	case mode == engine.MaskOff:
+		m.operate = false
+	default:
+		m.on, m.operate, m.sof = true, true, mode == engine.MaskStopFail
+	}
+}
+
 // maskTest binds :MTESt (spec 11 §6.7's pass/fail rows).
 func (d *dialect) maskTest() []core.Command {
 	x := d.cfg.Mask
@@ -65,12 +80,17 @@ func (d *dialect) maskTest() []core.Command {
 			if err != nil {
 				return err
 			}
+			ms.follow(x.Counts().Mode)
 			*p = on
 			if apply {
 				x.SetMaskMode(ms.mode())
 			}
 			return nil
-		}, func(c *core.Call) error { c.Text(state(*p)); return nil })
+		}, func(c *core.Call) error {
+			ms.follow(x.Counts().Mode)
+			c.Text(state(*p))
+			return nil
+		})
 	}
 	flag(":MTESt", &ms.on, true)
 	flag(":MTESt:OPERate", &ms.operate, true)
