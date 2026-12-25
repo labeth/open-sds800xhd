@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/labeth/open-dso-core/engine"
+	"github.com/labeth/open-dso-core/instrument"
 	"github.com/labeth/open-dso-core/sample"
 	core "github.com/labeth/open-dso-core/scpi"
 )
@@ -161,5 +162,18 @@ func TestProbeKeepsTheTriggerAtTheInput(t *testing.T) {
 		if got := string(e.Exec([]byte(":SYST:ERR?"))); !strings.HasPrefix(got, "0,") {
 			t.Errorf("%s: %s", set, got)
 		}
+	}
+}
+
+// C1:TRLV sets a pulse trigger's level alone: the width and condition set at
+// the panel still place it.
+// TRLC-LINKS: REQ-HD-009
+func TestTRLVKeepsAPulseTriggersWidth(t *testing.T) {
+	e, x := newEngine(t)
+	x.s.Trigger.Type = instrument.TrigPulse
+	x.s.Trigger.Running().Placed = true
+	e.Exec([]byte("C1:TRLV 0.5"))
+	if c := x.s.Trigger.Running(); !c.Placed || !c.AtLevel || x.s.Trigger.LevelV() != .5 {
+		t.Errorf("placed %v, at level %v, level %g", c.Placed, c.AtLevel, x.s.Trigger.LevelV())
 	}
 }

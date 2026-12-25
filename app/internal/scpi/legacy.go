@@ -119,7 +119,8 @@ func (d *dialect) legacy() []core.Command {
 	chq("C#:ATTN", func(_ *core.Call, ch hal.Channel) (string, string) {
 		return strconv.FormatFloat(ch.Probe, 'g', -1, 64), ""
 	})
-	// One level exists, the running trigger's at its source.
+	// One level exists, the running trigger's at its source. As a level turned
+	// at the panel, it leaves a pulse trigger its width and condition.
 	both("C#:TRLV", func(c *core.Call) error {
 		v, ok, err := number(c)
 		if err != nil || !ok {
@@ -128,7 +129,7 @@ func (d *dialect) legacy() []core.Command {
 		if c.Instrument().State().Trigger.Source() != (hal.Source{Kind: hal.Analog, Index: c.N(0) - 1}) {
 			return c.Error(core.ErrSettingsConflict)
 		}
-		return change(c, func(s *core.State) error { return s.Trigger.SetLevel(v, len(s.Channels)) })
+		return change(c, func(s *core.State) error { return s.Trigger.SetPanelLevel(v, len(s.Channels)) })
 	})
 	both("C#:TRLV?", func(c *core.Call) error {
 		s := c.Instrument().State()
