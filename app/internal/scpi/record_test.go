@@ -1,12 +1,91 @@
 package scpi
 
 import (
+	"encoding/binary"
+	"math"
+	"strings"
 	"testing"
 
 	"github.com/labeth/open-dso-core/engine"
 	"github.com/labeth/open-dso-core/sample"
 	core "github.com/labeth/open-dso-core/scpi"
 )
+
+// wavedesc is the fields of a descriptor a host converts samples with.
+type wavedesc struct {
+	points                    int
+	gain, codes, offset, step float64
+	delay, probe              float64
+	tdiv                      int
+}
+
+func preambleOf(t *testing.T, e *core.Engine) wavedesc {
+	t.Helper()
+	b := e.Exec([]byte(":WAV:PRE?"))
+	i := strings.Index(string(b), "WAVEDESC")
+	if i < 0 || len(b) < i+346 {
+		t.Fatalf("preamble %q", b)
+	}
+	b = b[i:]
+	le := binary.LittleEndian
+	f := func(o int) float64 { return float64(math.Float32frombits(le.Uint32(b[o:]))) }
+	return wavedesc{
+		points: int(int32(le.Uint32(b[116:]))), gain: f(156), offset: f(160), codes: f(164), step: f(176),
+		delay: math.Float64frombits(le.Uint64(b[180:])), tdiv: int(le.Uint16(b[324:])), probe: f(328),
+	}
+}
+
+func (w wavedesc) volts(code float64) float64 { return code*w.gain/w.codes - w.offset }
+
+// A held record keeps its volts and times over SCPI whatever is set since:
+// the descriptor states the scale the record was taken with.
+// TRLC-LINKS: REQ-HD-009
+func TestPreambleIsTheRecords(t *testing.T) {
+	e, x := newEngine(t)
+	x.s.TimeDivS = 100e-9
+	x.f.Snapshot.TdivS = 100e-9
+	x.f.Traces[0].Probe = 1
+	x.f.Traces[0].Scale.OffsetV = .25
+	x.s.Channels[0].OffsetV = .25
+	x.s.Running = false
+	before := preambleOf(t, e)
+	if v := before.volts(7680); math.Abs(v-.75) > 1e-6 || before.tdiv != 8 {
+		t.Fatalf("a code a division up reads %g V, tdiv %d", v, before.tdiv)
+	}
+	for _, set := range []string{":CHAN1:SCAL 0.1", ":CHAN1:OFFS 0", ":TIM:SCAL 1E-3"} {
+		e.Exec([]byte(set))
+		if got := preambleOf(t, e); got != before {
+			t.Errorf("%s: the held record's descriptor went from %+v to %+v", set, before, got)
+		}
+	}
+	// a probe factor told to the scope afterwards is the record's too
+	e.Exec([]byte(":CHAN1:PROB VAL,10"))
+	if got := preambleOf(t, e); math.Abs(got.volts(7680)-.75) > 1e-6 || got.probe != 10 {
+		t.Errorf("at 10x: %g V at the input behind %gx, want 0.75 behind 10", got.volts(7680), got.probe)
+	}
+	if got := string(e.Exec([]byte(":MEAS:SIMP:VAL? PKPK"))); got != "2.00E+01\n" {
+		t.Errorf("at 10x a 2 V record measures %q, want 20 V", got)
+	}
+}
+
+// In a record longer than the screen the trigger is at time 0 too, and an
+// inverted channel's 0 V reads 0.
+// TRLC-LINKS: REQ-HD-009
+func TestPreambleOfALongAndAnInvertedRecord(t *testing.T) {
+	e, x := newEngine(t)
+	x.s.TimeDivS = 10e-9
+	x.f.Snapshot.TdivS, x.f.TriggerAt = 10e-9, 300 // ten screens
+	d := preambleOf(t, e)
+	if at := -5*10e-9 + d.delay + 300*d.step; math.Abs(at) > 1e-13 {
+		t.Errorf("the trigger's sample is at %g s", at)
+	}
+	// 0.5 V of offset puts the inverted trace's 0 V half a division down
+	x.s.Channels[0].OffsetV, x.s.Channels[0].Invert = .5, true
+	x.f.Traces[0].Scale = sample.Scale{PerCode: -1.0 / 7680, Zero: 0x8000, OffsetV: .5}
+	if d := preambleOf(t, e); math.Abs(d.volts(-3840)) > 1e-6 || math.Abs(d.volts(3840)-1) > 1e-6 {
+		t.Errorf("inverted: 0 V reads %g, a division above it %g", d.volts(-3840), d.volts(3840))
+	}
+}
 
 // A channel that was off when the record was taken has no waveform, no
 // measurement and no mask: never a line at 0 V.
