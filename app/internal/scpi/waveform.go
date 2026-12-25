@@ -15,6 +15,9 @@ import (
 // 0x8000 in WORD, 30 in BYTE (spec 11 §7.4).
 const codesPerDiv = 7680
 
+// codesPerDiv8 is the same scale in BYTE.
+const codesPerDiv8 = codesPerDiv / 256
+
 func (d *dialect) waveform() []core.Command {
 	nr1 := func(header string, p *int, least int) []core.Command {
 		return []core.Command{
@@ -95,13 +98,14 @@ func (d *dialect) wfHeader(c *core.Call, ch int, block string) string {
 	return src + ":WF " + block + ","
 }
 
-// trace is channel ch's trace of the last frame, with the frame.
+// trace is channel ch's trace of the last frame. A channel that was off when
+// the record was taken has none: its stand-in is a line nobody measured.
 func trace(f *sample.Frame, ch int) (*sample.Trace, bool) {
 	if f == nil {
 		return nil, false
 	}
 	for i := range f.Traces {
-		if t := &f.Traces[i]; t.Ch == ch && t.Valid > 0 {
+		if t := &f.Traces[i]; t.Ch == ch && t.Valid > 0 && !t.Unread {
 			return t, true
 		}
 	}
@@ -123,17 +127,17 @@ func tdivEnum(t float64) int16 {
 }
 
 // preamble is the 346-byte descriptor of channel ch's last record (spec 11
-// §7.2); ok false (and a descriptor with no points) without a record.
+// §7.2); ok false (and a descriptor with no points) without a record. The
+// gain, the offset and the time/div are those the record was taken with,
+// whatever was set since, so that the samples read with it keep their volts
+// and their times.
 func (d *dialect) preamble(c *core.Call, ch int) ([]byte, bool) {
 	s := c.Instrument().State()
 	var cs hal.Channel
 	if ch < len(s.Channels) {
 		cs = s.Channels[ch]
 	}
-	probe := cs.Probe
-	if !(probe > 0) {
-		probe = 1
-	}
+	probe := hal.ProbeFactor(cs.Probe)
 	desc := wave.Desc{
 		Template:          "WAVEACE",
 		InstrumentName:    instrumentName(d.cfg.Identity),
@@ -175,19 +179,33 @@ func (d *dialect) preamble(c *core.Call, ch int) ([]byte, bool) {
 			return
 		}
 		ok = true
+		// volts at the tip = code*perCode - off, behind the probe factor of now
+		own, offV := *t, cs.OffsetV
+		if own.Scale.PerCode < 0 { // inverted: the codes are the picture's, and so are the volts a host reads
+			own.Scale.PerCode, own.Scale.OffsetV, offV = -own.Scale.PerCode, -own.Scale.OffsetV, -offV
+		}
+		off, per8 := hal.ScaleOf(&own, t.CodesPerDiv8(), nil, probe, offV, cs.VoltsDiv/codesPerDiv8)
+		desc.VerticalGain = float32(per8 * codesPerDiv8 / probe)
+		desc.VerticalOffset = float32(off / probe)
+		desc.AcqVerticalOffset = desc.VerticalOffset
+		tdiv := s.TimeDivS
+		if f.Snapshot.TdivS > 0 {
+			tdiv = f.Snapshot.TdivS
+		}
+		desc.Timebase = tdivEnum(tdiv)
 		n := t.Valid
 		desc.WaveArray1 = int32(n * (1 + int(desc.CommType)))         //nolint:gosec // G115: a trace holds at most 100 Mpts, 200 MB as words
 		desc.Reserved112, desc.WaveArrayCount = int32(n), int32(n)    //nolint:gosec // G115: a trace holds at most 100 Mpts
 		desc.PointsPerScreen, desc.LastValid = int32(n-2), int32(n-1) //nolint:gosec // G115: a trace holds at most 100 Mpts
 		desc.HorizInterval = float32(f.SampleS)
-		// HORIZ_OFFSET places sample 0 at −5 divisions of a record that is
-		// the screen: time(i) = −5·tdiv + HORIZ_OFFSET + i·interval
-		// (spec 11 §7.4), with the trigger at time 0.
+		// The host reads time(i) = −5·tdiv + HORIZ_OFFSET + i·interval (spec
+		// 11 §7.4): the trigger is at time 0 in a record longer than the
+		// screen too.
 		trig := f.TriggerAt
 		if trig < 0 {
 			trig = float64(n) / 2
 		}
-		desc.HorizOffset = float64(n)*f.SampleS/2 - trig*f.SampleS
+		desc.HorizOffset = 5*tdiv - trig*f.SampleS
 		desc.PixelOffset = desc.HorizOffset
 	})
 	if !ok {

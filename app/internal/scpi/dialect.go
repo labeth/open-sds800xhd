@@ -77,11 +77,23 @@ type dialect struct {
 // maxPoints is the largest DATA? transfer (spec 11 §7.1 :WAVeform:MAXPoint?).
 const maxPoints = 5_000_000
 
+// reset returns what the host interface keeps itself to its start: the
+// waveform transfer, the measurement source, the trigger headers' settings
+// and the mask test, which stops.
+// TRLC-LINKS: REQ-HD-009
+func (d *dialect) reset() {
+	*d = dialect{cfg: d.cfg, missing: d.missing, wfInterval: 1, trig: newTrigState(), mask: newMaskState()}
+	if d.cfg.Mask != nil {
+		d.cfg.Mask.SetMaskMode(d.mask.mode())
+	}
+}
+
 // Dialect is the SDS800X HD's dialect. The error lists the headers it binds
 // that are neither inventory rows nor spec 11 legacy forms.
 // TRLC-LINKS: REQ-HD-009
 func Dialect(cfg Config) (core.Dialect, error) {
-	d := &dialect{cfg: cfg, wfInterval: 1, trig: newTrigState(), mask: newMaskState()}
+	d := &dialect{cfg: cfg}
+	d.reset()
 	dl := core.Dialect{
 		Name:    "SDS800X HD",
 		Grammar: core.IEEE,
@@ -251,6 +263,17 @@ func changeCh(c *core.Call, ch int, fn func(ch *hal.Channel)) error {
 	})
 }
 
+// pickProbe sets the call's channel's probe factor as the panel does: the
+// V/div, the offset and the trigger level stay the same at the BNC.
+// TRLC-LINKS: REQ-HD-009
+func (d *dialect) pickProbe(c *core.Call, v float64) error {
+	n, err := d.channel(c)
+	if err != nil {
+		return err
+	}
+	return change(c, func(s *core.State) error { s.PickProbe(n, v); return nil })
+}
+
 // commands is the dialect's command table.
 func (d *dialect) commands() []core.Command {
 	id := d.cfg.Identity
@@ -258,11 +281,16 @@ func (d *dialect) commands() []core.Command {
 	commons := core.Commons{
 		IDN: func() string { return strings.Join([]string{id.Manufacturer, id.Model, id.Serial, id.Version}, ",") },
 		Reset: func(c *core.Call) error {
-			return change(c, func(s *core.State) error {
+			if err := change(c, func(s *core.State) error {
 				*s = Defaults(d.cfg.Channels)
 				return nil
-			})
+			}); err != nil {
+				return err
+			}
+			d.reset()
+			return nil
 		},
+		Wait: core.WaitCapture,
 		// No option is installed in this build: one 0 per option type
 		// (spec 11 §6.4).
 		Option: func() string { return "0,0,0" },
@@ -473,14 +501,7 @@ func (d *dialect) channels() []core.Command {
 			if !(v > 0) || math.IsInf(v, 0) {
 				return nil, c.Error(core.ErrDataOutOfRange)
 			}
-			// The V/div and offset stay the same at the BNC.
-			return func(ch *hal.Channel) {
-				if ch.Probe > 0 {
-					ch.VoltsDiv *= v / ch.Probe
-					ch.OffsetV *= v / ch.Probe
-				}
-				ch.Probe = v
-			}, nil
+			return nil, d.pickProbe(c, v)
 		}),
 		chq(":CHANnel#:PROBe?", func(c *core.Call, ch hal.Channel) { c.NR3(ch.Probe) }),
 	}
@@ -666,18 +687,24 @@ func reading(c *core.Call, p *meas.Param, r *measure.Result) string {
 	return meas.NoReading
 }
 
-// measureCh measures channel ch on the last frame; nil without one.
+// measureCh measures channel ch on the last frame, in volts behind the probe
+// factor of now; nil without a record of it.
 func (d *dialect) measureCh(c *core.Call, ch int) *measure.Result {
 	var r *measure.Result
 	c.Instrument().WithFrame(func(f *sample.Frame) {
 		if f == nil || d.cfg.Measure == nil {
 			return
 		}
-		for _, t := range f.Traces {
-			if t.Ch == ch {
-				r = d.cfg.Measure(t, f.SampleS)
-			}
+		t, ok := trace(f, ch)
+		if !ok {
+			return
 		}
+		m := *t
+		if s := c.Instrument().State(); m.Probe > 0 && ch < len(s.Channels) {
+			k := hal.ProbeFactor(s.Channels[ch].Probe) / m.Probe
+			m.Scale.PerCode, m.Scale.OffsetV, m.Probe = m.Scale.PerCode*k, m.Scale.OffsetV*k, m.Probe*k
+		}
+		r = d.cfg.Measure(m, f.SampleS)
 	})
 	return r
 }
