@@ -109,9 +109,30 @@ func (b *Board) profile1() hal.Profile {
 		Absent:     absentParts,
 		Budget:     hal.Budget{RAMBytes: 504 << 20, Cores: 2},
 		Stage:      1,
-		Timebase:   hal.TimebaseSpec{TdivS: tdivs, FullRateTdivS: timebase.TimeDiv(minEnum)},
+		Timebase: hal.TimebaseSpec{
+			TdivS: tdivs, FullRateTdivS: b.fullRateTdivS(minEnum), RollFromS: timebase.TimeDiv(rollMinEnum),
+		},
 	}
 }
+
+// fullRateTdivS is the slowest time/div, from minEnum on, whose record at the
+// default depth of 10 M points is sampled at the fastest rate and read out
+// sample for sample (spec 04 §2, §5.4): from 10 M samples a screen on the
+// readout compresses.
+func (b *Board) fullRateTdivS(minEnum int) float64 {
+	last := minEnum
+	for e := minEnum; e <= timebase.MaxEnum; e++ {
+		h := timebase.Compute(timebase.Config{Enum: e, Depth: depthEnum(0), Mask: 1, Limited: b.id.BandwidthMHz < 200})
+		if h.R < maxRate[h.Route] || h.S >= fullReadout {
+			break
+		}
+		last = e
+	}
+	return timebase.TimeDiv(last)
+}
+
+// fullReadout is the samples a screen from which the readout compresses.
+const fullReadout = 10_000_000
 
 // absentParts are the reasons for the optional parts this board lacks.
 var absentParts = map[string]string{
