@@ -109,7 +109,7 @@ make sim-test REUSE=1               # re-check the last runs without running the
   `/api/screen.png`). Keys, knobs (drag or scroll to turn, click to push; arrow keys and Enter on a
   focused knob) and clicks on the screen go through the simulated key matrix and touch controller,
   the input path the firmware reads; the key LEDs light from the LED word the firmware writes.
-- **Signal generator** per channel C1–C4: sine, square, pulse, triangle, ramp, DC and noise with
+- **Signal generator** per channel CH1–CH4: sine, square, pulse, triangle, ramp, DC and noise with
   frequency, amplitude, offset, duty, pulse width, rise/fall time, added noise, glitches and bursts;
   and protocol generators (UART, SPI, I²C, CAN with CAN-H/CAN-L, LIN, Manchester) with payload,
   bit rate, levels, idle time and per-protocol options, placed on one or several channels in step

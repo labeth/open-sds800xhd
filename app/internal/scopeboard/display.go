@@ -132,7 +132,7 @@ func (r *rendererFacet) Configure(v hal.View) error {
 	}
 	for c, g := range v.Gain {
 		if g != 0 && g != 1 {
-			return hal.Refuse("view", fmt.Sprintf("a main-view gain of %g for C%d: the map engine draws the main view at the front end's scale", g, c+1))
+			return hal.Refuse("view", fmt.Sprintf("a main-view gain of %g for CH%d: the map engine draws the main view at the front end's scale", g, c+1))
 		}
 	}
 	var xy bool
@@ -161,7 +161,7 @@ func (r *rendererFacet) Configure(v hal.View) error {
 		shown := 0
 		for _, c := range v.Channels {
 			if c < 0 || c >= b.id.Channels || acquired&(1<<c) == 0 {
-				return hal.Refuse("view", fmt.Sprintf("C%d is not acquired", c+1))
+				return hal.Refuse("view", fmt.Sprintf("CH%d is not acquired", c+1))
 			}
 			shown |= 1 << c
 		}
@@ -179,7 +179,7 @@ func (r *rendererFacet) Configure(v hal.View) error {
 	}
 	if xy {
 		if acquired&3 != 3 && acquired&0xC != 0xC {
-			return hal.Refuse("XY display", "needs C1 and C2, or C3 and C4, acquired")
+			return hal.Refuse("XY display", "needs CH1 and CH2, or CH3 and CH4, acquired")
 		}
 		view.XY = true
 		view.YTXY = v.Mode == hal.DisplayYTXY
@@ -211,19 +211,19 @@ func (b *Board) zoomView(view *acq.View, z *hal.View, xy bool, tdiv float64, acq
 	view.ZoomDelayS = z.StartS + z.SpanS/2 - s.DelayS
 	for c, d := range z.OffsetDiv {
 		if c >= b.id.Channels {
-			return hal.Refuse("zoom", fmt.Sprintf("zoom centre for C%d: the model has %d channels", c+1, b.id.Channels))
+			return hal.Refuse("zoom", fmt.Sprintf("zoom centre for CH%d: the model has %d channels", c+1, b.id.Channels))
 		}
 		if math.Abs(d) > 4 {
-			return hal.Refuse("zoom", fmt.Sprintf("zoom centre %g div for C%d is off the screen (±4 div)", d, c+1))
+			return hal.Refuse("zoom", fmt.Sprintf("zoom centre %g div for CH%d is off the screen (±4 div)", d, c+1))
 		}
 		view.ZoomCentreDiv[c] = d
 	}
 	for c, g := range z.Gain {
 		if c >= b.id.Channels {
-			return hal.Refuse("zoom gain", fmt.Sprintf("a gain for C%d: the model has %d channels", c+1, b.id.Channels))
+			return hal.Refuse("zoom gain", fmt.Sprintf("a gain for CH%d: the model has %d channels", c+1, b.id.Channels))
 		}
 		if g < 0 || g > maxZoomGain || math.IsNaN(g) {
-			return hal.Refuse("zoom gain", fmt.Sprintf("%g for C%d: the zoom gain is 0 (unity) or up to %d", g, c+1, maxZoomGain))
+			return hal.Refuse("zoom gain", fmt.Sprintf("%g for CH%d: the zoom gain is 0 (unity) or up to %d", g, c+1, maxZoomGain))
 		}
 		view.ZoomGain[c] = g
 	}

@@ -41,7 +41,7 @@ func (p *plannerFacet) config(r hal.Request) (timebase.Config, error) {
 	mask := 0
 	for _, c := range r.Channels {
 		if c < 0 || c >= b.id.Channels {
-			return timebase.Config{}, hal.Refuse("channels", fmt.Sprintf("C%d does not exist on this model", c+1))
+			return timebase.Config{}, hal.Refuse("channels", fmt.Sprintf("CH%d does not exist on this model", c+1))
 		}
 		mask |= 1 << c
 	}

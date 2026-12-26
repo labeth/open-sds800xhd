@@ -61,7 +61,7 @@ func (b *Board) openStreamStart(spec hal.StreamSpec) error {
 		cfg.Payload = openpl.PayloadCodes
 		for _, c := range spec.Channels {
 			if c < 0 || c >= b.id.Channels || !b.staged.Ch[c].On {
-				return hal.Refuse("stream", fmt.Sprintf("C%d is not acquired", c+1))
+				return hal.Refuse("stream", fmt.Sprintf("CH%d is not acquired", c+1))
 			}
 		}
 		for c := range b.id.Channels {

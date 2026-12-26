@@ -37,7 +37,7 @@ func fromFrontend(c frontend.Channel) hal.Channel {
 func (f *frontEndFacet) Set(ch int, c hal.Channel) (hal.Channel, error) {
 	b := (*Board)(f)
 	if ch < 0 || ch >= b.id.Channels {
-		return hal.Channel{}, hal.Refuse("channel", fmt.Sprintf("C%d does not exist on this model", ch+1))
+		return hal.Channel{}, hal.Refuse("channel", fmt.Sprintf("CH%d does not exist on this model", ch+1))
 	}
 	if c.Impedance != 0 && c.Impedance != 1e6 {
 		return hal.Channel{}, hal.Refuse(fmt.Sprintf("%g Ω input", c.Impedance), "this scope has a 1 MΩ input only (spec 06 §8.4)")
