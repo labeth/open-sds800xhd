@@ -204,6 +204,7 @@ All notices use the memory cell's place in the head, two lines; in Focus, which 
 | Change by touch | "CH2 position / −3.00 to −6.00 V" | after 4 s, or with the next change |
 | Refusal | "Level stops at 15.0 V / The range ends there" | with the next input, or after 4 s |
 | Offer | "Trigger is set / Tap to run and wait" | when used, or when its state is gone |
+| Offer to write over | "Setup 1 is in use / Tap here to replace it" | when used, when its drawer closes or changes, or after 10 s |
 | Picture or setup saved (39) | name of the file | after 4 s |
 | Saving failed | "No USB stick / Picture not saved" | with the next input, or after 10 s |
 | Progress (40) | "38/64, tap: stop" on the mask's own key; not in the head | when done |
