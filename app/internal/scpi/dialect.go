@@ -691,8 +691,10 @@ func reading(c *core.Call, p *meas.Param, r *measure.Result) string {
 // factor of now; nil without a record of it.
 func (d *dialect) measureCh(c *core.Call, ch int) *measure.Result {
 	var r *measure.Result
+	core.WaitReading(c)
+	st := c.Instrument().State()
 	c.Instrument().WithFrame(func(f *sample.Frame) {
-		if f == nil || d.cfg.Measure == nil {
+		if f == nil || !f.Reads(st.Running, st.ScaleGen) || d.cfg.Measure == nil {
 			return
 		}
 		t, ok := trace(f, ch)
