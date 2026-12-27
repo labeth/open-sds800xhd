@@ -106,7 +106,7 @@ func openTrigCaps(pl *openpl.PL) hal.TrigCaps {
 		hal.NodePattern:   {QualOps: allQualOps, MinS: 0.5e-9, MaxS: maxTimeS},
 		hal.NodeSetupHold: {Slopes: twoSlopes, QualOps: allQualOps, MinS: 0.5e-9, MaxS: maxTimeS},
 		hal.NodeTimeout:   {Slopes: twoSlopes, QualOps: []hal.QualOp{hal.Longer}, MinS: 0.5e-9, MaxS: maxTimeS},
-	}, MaxStages: 2, Sources: []hal.SourceKind{hal.Analog}}
+	}, MaxStages: 2, Sources: []hal.SourceKind{hal.Analog}, MaxHoldoffS: maxHoldoffS}
 	if pl.Has(openpl.CapVideo) {
 		c.Nodes[hal.NodeVideo] = hal.NodeCaps{}
 	}

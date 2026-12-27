@@ -49,6 +49,8 @@ var trigCaps = hal.TrigCaps{
 	MaxStages: 2,
 	Protocols: []string{"i2c", "spi", "uart", "can", "lin"},
 	Sources:   []hal.SourceKind{hal.Analog, hal.ACLine},
+
+	MaxHoldoffS: maxHoldoffS,
 }
 
 // Program stages s, converted to the trigger engine's settings, or refuses

@@ -41,6 +41,7 @@ triggers:
   max_stages: 1
   protocols: [uart, spi, i2c, can, lin]
   sources: [analog]
+  max_holdoff_s: 30
 
 # 1024x600 with touch (spec 07 §2); the demo draws the traces itself.
 display:
