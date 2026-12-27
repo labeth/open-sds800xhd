@@ -311,7 +311,15 @@ func (b tb) holdoff() {
 		if h.form != 0 {
 			v = h.timeS
 		}
-		return b.set(c, "holdoff", instrument.ParamValue{Num: v})
+		return trigChange(c, func(s *core.State) error {
+			if err := s.SetTrigParam(b.t, "holdoff", instrument.ParamValue{Num: v}); err != nil {
+				return err
+			}
+			// The setting ends at the core's longest (instrument.MaxHoldoffS); this
+			// scope's trigger takes maxHoldoffS, and HLDTime let no longer one in.
+			s.Trigger.Configs[b.t].HoldoffS = v
+			return nil
+		})
 	}
 	b.add("HOLDoff", func(c *core.Call) error {
 		i, err := choice(c, forms...)
