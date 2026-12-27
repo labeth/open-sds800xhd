@@ -14,7 +14,7 @@ import (
 
 // The trigger's holdoff goes to this scope's 30 s, not to the 10 s of the scopes
 // before it, by the panel, the page and a recalled setup, and the page is told so.
-// TRLC-LINKS: REQ-DSO-011
+// TRLC-LINKS: REQ-HD-021
 func TestHoldoffOfThirtySecondsIsKept(t *testing.T) {
 	profile, demo := demoFiles(t)
 	d, err := simdemo.ParseDemo(demo)

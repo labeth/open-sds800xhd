@@ -348,3 +348,21 @@ requirements:
   - test
   verificationCriteria: Run the tests of app/cmd/hdcheck against its simulated scope and the hdcheck area of the simulator
     parity harness; what a unit does is the owner's result file.
+- id: REQ-HD-021
+  title: Trigger holdoff limit
+  text: The instrument shall take a trigger holdoff of up to 30 seconds, the longest its trigger engine holds off, from
+    the panel, the web page, SCPI and a recalled setup, shorten a longer one to that, and state the limit in its
+    capabilities.
+  status: implemented
+  realizes:
+  - CAP-HD-ACQUISITION
+  category: functional
+  appliesTo:
+  - FU-HD-APP
+  - FU-HD-SCOPEBOARD
+  notes: The core takes the limit from the board's trigger capabilities; the other scopes end at 10 s. Nothing has run
+    on a unit yet.
+  verificationMethods:
+  - test
+  verificationCriteria: Set 30 s and 60 s through the panel and the page on the simulated scope, save and recall it, and
+    read the limit the page is told; set 30 s through SCPI.
