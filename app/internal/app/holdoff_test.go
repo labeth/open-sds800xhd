@@ -26,7 +26,7 @@ func TestHoldoffOfThirtySecondsIsKept(t *testing.T) {
 	post := func(path, body string) {
 		t.Helper()
 		w := httptest.NewRecorder()
-		r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, path, strings.NewReader(body))
 		r.Header.Set("Content-Type", "application/json")
 		h.ServeHTTP(w, r)
 		if w.Code != http.StatusOK || strings.Contains(w.Body.String(), `"ok":false`) {
@@ -56,7 +56,7 @@ func TestHoldoffOfThirtySecondsIsKept(t *testing.T) {
 	env.Controls.SetHoldoff(60)
 	is("60 s", 30)
 	w := httptest.NewRecorder()
-	h.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/api/caps", http.NoBody))
+	h.ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/caps", http.NoBody))
 	var caps struct {
 		Trigger struct {
 			HoldoffS [2]float64 `json:"holdoff_s"`
