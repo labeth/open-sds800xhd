@@ -113,7 +113,7 @@ func (b *Board) planWindow(w hal.Window) (windowPlan, error) {
 	}
 	ch := w.Channels[0]
 	if ch < 0 || ch >= b.id.Channels || !s.Ch[ch].On {
-		return windowPlan{}, hal.Refuse("readout window", fmt.Sprintf("C%d was not acquired", ch+1))
+		return windowPlan{}, hal.Refuse("readout window", fmt.Sprintf("CH%d was not acquired", ch+1))
 	}
 	peak := peakActive(h)
 	switch w.Want { //nolint:exhaustive // default: every other sample form is refused

@@ -107,7 +107,7 @@ func bisect(ctx context.Context, p prober, chs []int, target float64, lo0 [4]int
 				if !errors.Is(err, errOverflow) {
 					return err
 				}
-				out[c].failed = fmt.Sprintf("C%d: %v at DAC %#x", c+1, err, code[c])
+				out[c].failed = fmt.Sprintf("CH%d: %v at DAC %#x", c+1, err, code[c])
 				done[c] = true
 				active--
 				continue
@@ -116,7 +116,7 @@ func bisect(ctx context.Context, p prober, chs []int, target float64, lo0 [4]int
 			if math.Abs(e) <= calTol || hi[c]-lo[c] <= 1 {
 				res[c] = calPoint{code[c], m}
 				if math.Abs(e) > calTol && (code[c]-dacLo <= 1 || dacHi-code[c] <= 1) {
-					out[c].failed = fmt.Sprintf("C%d: the centre search ended at the DAC bracket limit %#x", c+1, code[c])
+					out[c].failed = fmt.Sprintf("CH%d: the centre search ended at the DAC bracket limit %#x", c+1, code[c])
 				}
 				done[c] = true
 				active--
@@ -162,7 +162,7 @@ func fullSearch(ctx context.Context, p prober, chs []int, slope [4]float32, out 
 			p2[c].m = calCenter - calDelta
 		}
 		if p1[c].m == p2[c].m {
-			out[c].failed = fmt.Sprintf("C%d: both probes read %.0f", c+1, p1[c].m)
+			out[c].failed = fmt.Sprintf("CH%d: both probes read %.0f", c+1, p1[c].m)
 			continue
 		}
 		out[c].p1, out[c].p2 = p1[c], p2[c]
@@ -183,7 +183,7 @@ func fullSearch(ctx context.Context, p prober, chs []int, slope [4]float32, out 
 			if !errors.Is(err, errOverflow) {
 				return err
 			}
-			out[c].failed = fmt.Sprintf("C%d: %v at the centre code", c+1, err)
+			out[c].failed = fmt.Sprintf("CH%d: %v at the centre code", c+1, err)
 			continue
 		}
 		r := &out[c]
@@ -264,7 +264,7 @@ func quickSearch(ctx context.Context, p prober, chs []int, plus, minus [4]int, s
 				if !errors.Is(err, errOverflow) {
 					return err
 				}
-				out[c].failed = fmt.Sprintf("C%d: %v at DAC %#x", c+1, err, codes[c])
+				out[c].failed = fmt.Sprintf("CH%d: %v at DAC %#x", c+1, err, codes[c])
 				continue
 			}
 			means[c] = m
@@ -283,7 +283,7 @@ func quickSearch(ctx context.Context, p prober, chs []int, plus, minus [4]int, s
 		}
 		v, ok := quickCode(plus[c], minus[c], mp[c], mm[c])
 		if !ok {
-			out[c].failed = fmt.Sprintf("C%d: both quick probes read %.0f", c+1, mp[c])
+			out[c].failed = fmt.Sprintf("CH%d: both quick probes read %.0f", c+1, mp[c])
 			continue
 		}
 		x[c] = v
